@@ -1,0 +1,139 @@
+/*
+#define _GNU_SOURCE
+
+#include <stdio.h>
+#include <gsl/gsl_histogram.h>
+
+#include "csv_file.h"
+#include "data_abstract.h"
+#include "data_real.h"
+#include "spectra.h"
+ */
+
+#include "SpectralOverlap.h"
+
+point_t *csv_line_to_point(csv_file_line_t *line) {
+    
+    // Check that line is not NULL
+    if (line == NULL) {
+        return NULL;
+    }
+    
+    double x = atof(csv_file_entry(line, 0));
+    double y = atof(csv_file_entry(line, 1));
+    point_t *point = point_create(x,y);
+    
+    return point;
+}
+
+point_list_t *csv_file_to_point_list(const csv_file_t *csv_file) {
+    
+    // Check that csv_file is not NULL
+    if (csv_file == NULL) {
+        return NULL;
+    }
+    
+    // Create new point list object
+    point_list_t *list = point_list_create();
+    if (list == NULL) {
+        return NULL;
+    }
+    
+    // Step through csv_file and convert each line to a point, then add to list
+    csv_file_line_t *line = csv_file_first_line(csv_file);
+    
+    do {
+        point_list_ins_next(list, point_list_last(list), csv_line_to_point(line));
+    } while ((line = csv_file_next_line(csv_file, line)));
+    
+    return list;
+}
+
+csv_file_t *point_list_to_csv(point_list_t *list) {
+    
+    // Check that list is not NULL
+    if (list == NULL) {
+        return NULL;
+    }
+    
+    csv_file_t *file = csv_file_create(",", 2);
+    
+    point_list_p *position = point_list_first(list);
+    
+    do {
+        // Create newline at end of file->lists
+        csv_file_line_t *file_end = csv_file_last_line(file);
+        if (csv_file_add_line_next(file, file_end) == -1) {
+            csv_file_decref(file);
+            return NULL;
+        }
+        file_end = csv_file_last_line(file);
+        
+        // Convert the x & y values of the point to string values
+        char *x, *y;
+        point_t *point = point_list_get_point(position);
+        asprintf(&x, "%.10f", point_get_x(point));
+        asprintf(&y, "%.10f", point_get_y(point));
+        
+        // Set the entries corresponding to x & y in the new line
+        if (csv_file_set_entry(file_end, 0, x) == -1) {
+            csv_file_decref(file);
+            return NULL;
+        }
+        if (csv_file_set_entry(file_end, 1, y) == -1) {
+            csv_file_decref(file);
+            return NULL;
+        }
+        
+        // Cleanup
+        free(x);
+        free(y);
+        
+    } while ((position = point_list_next(position)));
+    
+    return file;
+}
+
+point_list_t *load_csv_to_point_list(char *path, char *delimiter) {
+    
+    // Open csv file for file specified in path
+    csv_file_t *csv_data = csv_file_create(delimiter, 2);
+    if (csv_data == NULL) {
+        return NULL;
+    }
+    
+    // Open file specified for path
+    FILE *csv_file = fopen(path, "r");
+    if (csv_file == NULL) {
+        csv_file_decref(csv_data);
+        return NULL;
+    }
+    
+    // Create csv file type and load data from csv_file
+    if (csv_file_loadf(csv_data, csv_file) == -1) {
+        csv_file_decref(csv_data);
+        fclose(csv_file);
+        return NULL;
+    }
+    
+    // Close csv_file
+    fclose(csv_file);
+    
+    // Convert csv_data to point list
+    point_list_t *data = csv_file_to_point_list(csv_data);
+    if (data == NULL) {
+        csv_file_decref(csv_data);
+        return NULL;
+    }
+    
+    // Free csv_data
+    csv_file_decref(csv_data);
+    
+    // Verify ordering & uniqueness of the point list
+    if (point_list_verify_x_ascending(data) != 1 || point_list_verify_x_unique(data) != 1) {
+        point_list_decref(data);
+        return NULL;
+    }
+    
+    return data;
+}
