@@ -876,21 +876,20 @@ point_list_t *pulse_generate_function_for_existing(const point_list_t *data, siz
 
 /***** Trigger Object & Function Definitions *****/
 
-typedef struct pulse_trig_t_ {
-	// Public members
+struct pulse_trig_t {
 	point_list_t *pulse;
 	point_list_p *edge;
 	point_list_p *max;
 	double threshold;
 	double baseline;
-	// Private members
 	size_t ref_count;
-} pulse_trig_t_;
+};
 
-static pulse_trig_t_ *pulse_trig_ctor() {
+
+pulse_trig_t *pulse_trig_create() {
 	
 	// Allocate storage for the new trigger object
-	pulse_trig_t_ *trigger = malloc(sizeof(pulse_trig_t_));
+	pulse_trig_t *trigger = malloc(sizeof(pulse_trig_t));
 	if (trigger == NULL) {
 		return NULL;
 	}
@@ -906,20 +905,12 @@ static pulse_trig_t_ *pulse_trig_ctor() {
 	return trigger;
 }
 
-pulse_trig_t *pulse_trig_create() {
-	
-	return (pulse_trig_t *) pulse_trig_ctor();
-}
-
-pulse_trig_t *pulse_trig_incref(pulse_trig_t *trigger_) {
-	
-	pulse_trig_t_ *trigger = (pulse_trig_t_ *) trigger_;
+pulse_trig_t *pulse_trig_incref(pulse_trig_t *trigger) {
 	trigger->ref_count++;
-	
-	return trigger_;
+	return trigger;
 }
 
-static void pulse_trig_dtor(pulse_trig_t_ *trigger) {
+void pulse_trig_decref(pulse_trig_t *trigger) {
 	
 	if (--trigger->ref_count == 0) {
 		if (trigger->pulse) {
@@ -929,11 +920,24 @@ static void pulse_trig_dtor(pulse_trig_t_ *trigger) {
 	}
 }
 
-void pulse_trig_decref(pulse_trig_t *trigger_) {
-	
-	pulse_trig_t_ *trigger = (pulse_trig_t_ *) trigger_;
-	pulse_trig_dtor(trigger);
+point_list_t *pulse_trig_get_pulse(pulse_trig_t *trigger) {
+	return trigger->pulse;
+}
 
+point_list_p *pulse_trig_get_edge(pulse_trig_t *trigger) {
+	return trigger->edge;
+}
+
+point_list_p *pulse_trig_get_max(pulse_trig_t *trigger) {
+	return trigger->max;
+}
+
+double pulse_trig_get_threshold(pulse_trig_t *trigger) {
+	return trigger->threshold;
+}
+
+double pulse_trig_get_baseline(pulse_trig_t *trigger) {
+	return trigger->baseline;
 }
 
 int pulse_trig_leading_edge(point_list_t *data, pulse_trig_t **trig_p, double threshold) {
@@ -960,15 +964,181 @@ int pulse_trig_leading_edge(point_list_t *data, pulse_trig_t **trig_p, double th
 	}
 	
 	// Create a new default trigger object & set the values for pulse, edge, & threshold
-	pulse_trig_t_ *trigger = pulse_trig_ctor();
+	pulse_trig_t *trigger = pulse_trig_create();
 	trigger->pulse = point_list_incref(data);
 	trigger->edge = position;
 	trigger->threshold = threshold;
 	
 	// Update trig_p with the address of trigger
-	*trig_p = (pulse_trig_t *) trigger;
+	*trig_p = trigger;
 	
 	return 1;
+}
+
+
+/***** Peak Object & Function Declarations *****/
+
+struct pulse_peak_t {
+	point_list_p *takeoff;
+	point_list_p *apex;
+	point_list_p *touchdown;
+	size_t ref_count;
+};
+
+
+pulse_peak_t *pulse_peak_create(point_list_p *takeoff, point_list_p *apex, point_list_p *touchdown) {
+	
+	// Allocate storage for the new peak object
+	pulse_peak_t *peak = malloc(sizeof(pulse_peak_t));
+	if (peak == NULL) {
+		return NULL;
+	}
+	
+	// Initialize the object with default values
+	peak->takeoff = takeoff;
+	peak->apex = apex;
+	peak->touchdown = touchdown;
+	peak->ref_count = 1;
+	
+	return peak;
+}
+
+pulse_peak_t *pulse_peak_incref(pulse_peak_t *peak) {
+	peak->ref_count++;
+	return peak;
+}
+
+void pulse_peak_decref(pulse_peak_t *peak) {
+	
+	if (--peak->ref_count == 0) {
+		free(peak);
+	}
+}
+
+point_list_p *pulse_peak_get_takeoff(pulse_peak_t *peak) {
+	return peak->takeoff;
+}
+
+point_list_p *pulse_peak_get_apex(pulse_peak_t *peak) {
+	return peak->apex;
+}
+
+point_list_p *pulse_peak_get_touchdown(pulse_peak_t *peak) {
+	return peak->touchdown;
+}
+
+pulse_peak_t *pulse_peak_copy(const pulse_peak_t *peak) {
+	
+	// Allocate storage for the new peak object
+	pulse_peak_t *newpeak = malloc(sizeof(pulse_peak_t));
+	if (newpeak == NULL) {
+		return NULL;
+	}
+	
+	// Copy values from peak to newpeak
+	newpeak->takeoff = peak->takeoff;
+	newpeak->apex = peak->apex;
+	newpeak->touchdown = peak->touchdown;
+	
+	// Initialize the reference count
+	newpeak->ref_count = 1;
+	
+	return newpeak;
+}
+
+
+/***** Peak List Object & Function Declarations *****/
+
+struct pulse_peak_list_t {
+	llist_t *peaks;
+	size_t ref_count;
+};
+
+pulse_peak_list_t *pulse_peak_list_create() {
+	
+	// Allocate storage for the new peak list object
+	pulse_peak_list_t *list = malloc(sizeof(pulse_peak_list_t));
+	if (list == NULL) {
+		return NULL;
+	}
+	
+	// Initialize the each member with default values
+	list->ref_count = 1;
+	
+	// Create llist_t object for peaks, if unsiccessful free list and return NULL
+	if ((list->peaks = llist_create( (void (*)(void *)) pulse_peak_decref)) == NULL) {
+		free(list);
+		return NULL;
+	}
+	
+	return list;
+}
+
+pulse_peak_list_t *pulse_peak_list_incref(pulse_peak_list_t *list) {
+	list->ref_count++;
+	return list;
+}
+
+void pulse_peak_list_decref(pulse_peak_list_t *list) {
+	if (--list->ref_count == 0) {
+		llist_decref(list->peaks);
+		free(list);
+	}
+}
+
+size_t pulse_peak_list_size(const pulse_peak_list_t *list) {
+	return llist_size(list->peaks);
+}
+
+pulse_peak_list_p *pulse_peak_list_first(const pulse_peak_list_t *list) {
+	return (pulse_peak_list_p *) llist_head(list->peaks);
+}
+
+pulse_peak_list_p *pulse_peak_list_next(const pulse_peak_list_p *position) {
+	return (pulse_peak_list_p *) llist_next( (llist_element_t *) position);
+}
+
+pulse_peak_list_p *pulse_peak_list_last(const pulse_peak_list_t *list) {
+	return (pulse_peak_list_p *) llist_tail(list->peaks);
+}
+
+int pulse_peak_list_ins_next(pulse_peak_list_t *list, pulse_peak_list_p *position, pulse_peak_t *peak) {
+	llist_element_t *element = (llist_element_t *) position;
+	return llist_ins_next(list->peaks, element, peak);
+}
+
+int pulse_peak_list_rem_next(pulse_peak_list_t *list, pulse_peak_list_p *position, pulse_peak_t **peak) {
+	llist_element_t *element = (llist_element_t *) position;
+	return llist_rem_next(list->peaks, element, (void **) peak);
+}
+
+int pulse_peak_list_del_next(pulse_peak_list_t *list, pulse_peak_list_p *position) {
+	llist_element_t *element = (llist_element_t *) position;
+	return llist_del_next(list->peaks, element);
+}
+
+pulse_peak_t *pulse_peak_list_get_peak(const pulse_peak_list_p *position) {
+	llist_element_t *element = (llist_element_t *) position;
+	return (pulse_peak_t *) llist_data(element);
+}
+
+pulse_peak_list_t *pulse_peak_list_copy(const pulse_peak_list_t *list) {
+	
+	// Allocate the new peak list object
+	pulse_peak_list_t *newlist = pulse_peak_list_create();
+	if (newlist == NULL) {
+		return NULL;
+	}
+	
+	// Step through list and copy each peak to newlist
+	pulse_peak_list_p *position = pulse_peak_list_first(list);
+	do {
+		pulse_peak_t *copy = pulse_peak_copy(pulse_peak_list_get_peak(position));
+		pulse_peak_list_ins_next(newlist, pulse_peak_list_last(newlist), copy);
+		
+	} while ((position = pulse_peak_list_next(position)));
+	
+	return newlist;
 }
 
 
@@ -1002,6 +1172,7 @@ point_list_p *pulse_find_peak_simple(const point_list_t *data, point_list_p *sta
 	return peak;
 }
 
+/*
 point_list_p *pulse_trig_find_peak_simple(const pulse_trig_t *trigger) {
 	
 	// Check that trigger & trigger->edge are not NULL, and that trigger->threshold is not NAN
@@ -1020,7 +1191,7 @@ point_list_p *pulse_trig_find_peak_simple(const pulse_trig_t *trigger) {
 			break;
 		}
 		
-		// Check if the current y-value of position is greater than the y-vlue of peak, update peak if so
+		// Check if the current y-value of position is greater than the y-value of peak, update peak if so
 		if (point_get_y(point) > point_get_y(point_list_get_point(peak))) {
 			peak = position;
 		}
@@ -1029,9 +1200,43 @@ point_list_p *pulse_trig_find_peak_simple(const pulse_trig_t *trigger) {
 	
 	return peak;
 }
+*/
 
-/*
-point_list_t *pulse_trig_find_peak_multiple(const pulse_trig_t *trigger, double second_thresh) {
+pulse_peak_t *pulse_trig_find_peak_simple(const pulse_trig_t *trigger) {
+	
+	// Check that trigger & trigger->edge are not NULL, and that trigger->threshold is not NAN
+	if (trigger == NULL || trigger->edge == NULL || trigger->threshold == NAN) {
+		return NULL;
+	}
+	
+	// Beginning at trigger->edge, step through the associated data and find te first occurance of the highest y-value before the next occurance of a y-value less than threshold
+	point_list_p *position = trigger->edge;
+	point_list_p *apex = trigger->edge;
+	point_list_p *prev = NULL;
+	do {
+		double yval = point_list_get_point_y(position);
+		
+		// Ensure that yval is greater than the threshold, break out of the loop otherwise
+		if (yval < trigger->threshold) {
+			break;
+		}
+		
+		// Check if yval is greater than the y-value of apex, update apex if so
+		if (yval > point_list_get_point_y(apex)) {
+			apex = position;
+		}
+		
+		prev = position;
+		
+	} while ((position = point_list_next(position)));
+	
+	return pulse_peak_create(trigger->edge, apex, prev);
+}
+
+
+
+
+pulse_peak_list_t *pulse_trig_find_peak_multiple(const pulse_trig_t *trigger, double second_thresh) {
 	
 	// Check that trigger & trigger->edge are not NULL
 	if (trigger == NULL || trigger->edge == NULL) {
@@ -1039,19 +1244,266 @@ point_list_t *pulse_trig_find_peak_multiple(const pulse_trig_t *trigger, double 
 	}
 	
 	// Check that trigger->threshold & second_thresh are not NAN
-	if (trigger->threshold = NAN || second_thresh == NAN) {
+	if (trigger->threshold == NAN || second_thresh == NAN) {
 		return NULL;
 	}
 	
-	// Allocate a new point list to hold the found peaks
+	// Allocate a new point list to hold the found peak(s)
+	pulse_peak_list_t *list = pulse_peak_list_create();
 	
 	// Beginning at trigger->edge, search for peaks within the associated data
+	point_list_p *position = trigger->edge;
+	point_list_p *max = trigger->edge;
+	do {
+		double yval = point_get_y(point_list_get_point(position));
+		
+		// Ensure that the current y-value is greater than the threshold, break out of the loop otherwise
+		if (yval < trigger->threshold) {
+			break;
+		}
+		
+		// Check if yval is greater than the y-value of max, update max if so; if not, check if yval is less than the difference between the y-value of max and second_thresh
+		if (yval > point_get_y(point_list_get_point(max))) {
+			max = position;
+		} else if (yval < (point_get_y(point_list_get_point(max)) - second_thresh)) {
+			// The current value of max should be stored as a new peak in list
+			pulse_peak_t *peak = pulse_peak_create(trigger->edge, max, position);
+			pulse_peak_list_ins_next(list, pulse_peak_list_last(list), peak);
+		}
+		
+		/***************************************/
+		/***** THIS FUNCTION IS INCOMPLETE *****/
+		/***************************************/
+		
+	} while ((position = point_list_next(position)));
 	
 	
-	
-	
+	return list;
 }
-*/
+
+
+
+static double hplctrad_average_bunch(point_list_p *start, point_list_p **end, size_t size) {
+	
+	// Check that start and end are not NULL and that size is not zero 
+	if (start == NULL || end == NULL || size == 0) {
+		return NAN;
+	}
+	
+	// If size is less than 2, return the y-value of the point at start
+	if (size < 2) {
+		return point_list_get_point_y(start);
+	}
+	
+	// Compute the average of the bunch
+	double sum = 0;
+	size_t n = 0;
+	
+	do {
+		if (n == size) {
+			break;
+		}
+		sum += point_list_get_point_y(start);
+		*end = start;
+		n++;
+	} while ((start = point_list_next(start)));
+	
+	return sum / n;
+}
+
+static double hplctrad_slope_bunch_interval(point_list_p *start, point_list_p **end, size_t bunchsize, size_t intervals) {
+	
+	// Check that start & end are not NULL and that bunchsize & intervals are not zero
+	if (start == NULL || end == NULL || bunchsize == 0 || intervals == 0) {
+		return NAN;
+	}
+	
+	// Compute the average of the initial bunch
+	point_list_p *prev_bunch_start = start;
+	double prev_bunch_avg = hplctrad_average_bunch(start, &start, bunchsize);
+	
+	// Check that start is still not NULL, then increment it and check again
+	if (start == NULL) {
+		return NAN;
+	}
+	if ((start = point_list_next(start)) == NULL) {
+		return NAN;
+	}
+	
+	// Step through the remaining bunches to calculate & sum the slope of each bunch interval
+	double slope_sum = 0;
+	size_t n = 0;
+	do {
+		double deltax = point_list_get_point_x(start) - point_list_get_point_x(prev_bunch_start);
+		prev_bunch_start = start;
+		double curr_bunch_avg = hplctrad_average_bunch(start, &start, bunchsize);
+		slope_sum += (curr_bunch_avg - prev_bunch_avg) / deltax;
+		prev_bunch_avg = curr_bunch_avg;
+		*end = start;
+		n++;
+		
+		// Check to see if start is now NULL
+		if (start == NULL) {
+			break;
+		}
+		
+	} while (n < intervals && (start = point_list_next(start)));
+	
+	
+	
+	return slope_sum / n;
+}
+
+static point_list_p *hplctrad_find_peak_takeoff(point_list_p *start, point_list_p **end, double takeoff_thresh, size_t bunchsize, size_t intervals) {
+	
+	// Check that start & end are not NULL and that takeoff_thresh is not NAN
+	if (start == NULL || end == NULL || takeoff_thresh == NAN) {
+		return NULL;
+	}
+	
+	// Check that bunch size & intervals are not zero
+	if (bunchsize == 0 || intervals == 0) {
+		return 0;
+	}
+	
+	// Beginning at start, step through the associated data & search for a peak takeoff
+	point_list_p *previous = start;
+	point_list_p *takeoff = NULL;
+	do {
+		// Check if the slope calculated over the bunch interval(s) is greater than threshold
+		double slope = hplctrad_slope_bunch_interval(start, &start, bunchsize, intervals);
+		if (slope == NAN) {
+			// This means that only exactly one bunch (or less) was left in the data when the slope calculation was called for start; no further peak detection can be attempted and NULL shoudl be returned
+			return NULL;
+		} else if (slope > takeoff_thresh) {
+			// This means a takeoff was found, break out of the loop and move on to the apex detection phase
+			takeoff = previous;
+			break;
+		}
+		previous = start;
+
+	} while ((start = point_list_next(start)));
+	
+	return takeoff;
+}
+
+
+
+static pulse_peak_t *hplctrad_find_peak(point_list_p *start, point_list_p **end, double takeoff_thresh, double touchdown_thresh, size_t bunchsize, size_t intervals) {
+	
+	// Check that start & end are not NULL and that bunchsize & intervals are not zero
+	if (start == NULL || end == NULL || bunchsize == 0 || intervals == 0) {
+		return NULL;
+	}
+	
+	// Check that the thresholds are not NAN
+	if (takeoff_thresh == NAN || touchdown_thresh == NAN) {
+		return NULL;
+	}
+	
+	/*
+	// Initalize peak event position pointers
+	point_list_p *takeoff = NULL;
+	point_list_p *apex = NULL;
+	point_list_p *touchdown = NULL;
+	
+	// Beginning at start, step through the associated data & search for a peak takeoff
+	point_list_p *previous = start;
+	do {
+		// Check if the slope calculated over the bunch interval(s) is greater than threshold
+		double slope = hplctrad_slope_bunch_interval(start, &start, intervals);
+		if (slope == NAN) {
+			// This means that only exactly one bunch (or less) was left in the data when the slope calculation was called for start; no further peak detection can be attempted and NULL should be returned
+			return NULL;
+		} else if (slope > threshold) {
+			// This means a takeoff was found, break out of the loop and move on to the apex detection phase
+			takeoff = previous;
+			break;
+		}
+		previous = start;
+		
+	} while ((start = point_list_next(start)));
+	
+	// Check if takeoff is still NUll, return NULL if so
+	if (takeoff == NULL) {
+		return NULL;
+	}
+	*/
+	
+	point_list_p *takeoff = NULL;
+	takeoff = hplctrad_find_peak_takeoff(start, &start, takeoff_thresh, bunchsize, intervals);
+	if (takeoff) {
+		pulse_peak_t *peak = pulse_peak_create(takeoff, NULL, NULL);
+		return peak;
+	}
+	
+	
+	
+	/*** From the current start position, search for the peak apex ***/
+	
+	/*
+	// Increment start & check if it NULL
+	start = point_list_next(start); 
+	if (start == NULL) {
+		return NULL;
+	}
+	*/
+	
+	
+	
+	
+	return NULL;
+}
+
+pulse_peak_list_t *pulse_find_peaks_hplctrad(const point_list_t *data, double takeoff_thresh, double touchdown_thresh, size_t bunchsize, size_t intervals) {
+	
+	// Check that data is not NULL or of zero size
+	if (data == NULL || point_list_size(data) == 0) {
+		return NULL;
+	}
+	
+	// Check that the thresholds are not NAN and that bunchsize and intervals are not zero
+	if (takeoff_thresh == NAN || touchdown_thresh == NAN || bunchsize == NAN || intervals == NAN) {
+		return NULL;
+	}
+	
+	// Allocate a new peak list to hold the found peaks(s)
+	pulse_peak_list_t *list = pulse_peak_list_create();
+	
+	// Calculate the bunching factor over which data points will be averaged and slope intervals will be calculated
+	//size_t bunchsize = peakwidth / 15;
+	
+	// Step through data and search for peaks 
+	
+	/*
+	point_list_p *position = point_list_first(data);
+	point_list_p *previous = position;
+	pulse_peak_t *peak = NULL;
+	do {
+		// Check if the slope calculated over the bunch interval(s) is greater than threshold
+		double slope = hplctrad_slope_bunch_interval(position, &position, intervals);
+		if (slope == NAN) {
+			// This means that
+		}
+		if (slope != NAN && slope > threshold) {
+			peak = pulse_peak_create(previous, NULL, NULL);
+			break;
+		}
+		previous = position;
+		
+	} while ((position = point_list_next(position)));
+	*/
+	
+	point_list_p *position = point_list_first(data);
+	pulse_peak_t *peak = NULL;
+	peak = hplctrad_find_peak(position, &position, takeoff_thresh, touchdown_thresh, bunchsize, intervals);
+	if (peak) {
+		pulse_peak_list_ins_next(list, pulse_peak_list_last(list), peak);
+	}
+	
+	return list;
+}
+
 
 
 

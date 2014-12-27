@@ -4,29 +4,26 @@
 #include "plot.h"
 
 
-
-
 static size_t point_list_plot_stream_count = 0;
 
-typedef struct point_list_plot_t_ {
-	// Public members
+struct point_list_plot_t {
 	point_list_t *data;
 	double xmin;
 	double xmax;
 	double ymin;
 	double ymax;
-	
-	// Private members
+	double xmargin;
+	double ymargin;
 	size_t stream_num;
 	PLINT defcol;
 	size_t ref_count;
-	
-} point_list_plot_t_;
+};
 
-static point_list_plot_t_ *point_list_plot_ctor0() {
+
+static point_list_plot_t *point_list_plot_create0() {
 	
 	// Allocate storage for the new plot object
-	point_list_plot_t_ *plot = malloc(sizeof(point_list_plot_t_ *));
+	point_list_plot_t *plot = malloc(sizeof(point_list_plot_t));
 	if (plot == NULL) {
 		return NULL;
 	}
@@ -37,6 +34,8 @@ static point_list_plot_t_ *point_list_plot_ctor0() {
 	plot->xmax = NAN;
 	plot->ymin = NAN;
 	plot->ymax = NAN;
+	plot->xmargin = 0;
+	plot->ymargin = 0;
 	plot->defcol = 1;
 	plot->ref_count = 1;
 	
@@ -49,56 +48,50 @@ static point_list_plot_t_ *point_list_plot_ctor0() {
 	return plot;
 }
 
-static point_list_plot_t_ *point_list_plot_ctor(point_list_t *data) {
-	
-	// Check that data is not NUll or of zero size
-	if (data == NULL || point_list_size(data) == 0) {
-		return NULL;
+point_list_plot_t *point_list_plot_create(point_list_t *data) {
+	// If data is NULL, return a fully default plot object
+	if (data == NULL) {
+		return point_list_plot_create0();
+	} else {
+		// Check that data is not of zero size
+		if (point_list_size(data) == 0) {
+			return NULL;
+		}
+		
+		// Allocate storage for the new plot object
+		point_list_plot_t *plot = malloc(sizeof(point_list_plot_t));
+		if (plot == NULL) {
+			return NULL;
+		}
+		
+		// Initialize the object members
+		plot->data = point_list_incref(data);
+		plot->xmin = point_list_find_x_min(data);
+		plot->xmax = point_list_find_x_max(data);
+		plot->ymin = point_list_find_y_min(data);
+		plot->ymax = point_list_find_y_max(data);
+		plot->xmargin = 0;
+		plot->ymargin = 0;
+		plot->defcol = 1;
+		plot->ref_count = 1;
+		
+		// Initialize the plplot stream & set the window envelope
+		plot->stream_num = point_list_plot_stream_count++;
+		plsstrm(plot->stream_num);
+		plsdev("xwin");
+		plinit();
+		plenv(plot->xmin, plot->xmax, plot->ymin, plot->ymax, 0, 0);
+		
+		return plot;
 	}
-	
-	// Allocate storage for the new plot object
-	point_list_plot_t_ *plot = malloc(sizeof(point_list_plot_t_));
-	if (plot == NULL) {
-		return NULL;
-	}
-	
-	// Initialize the object members
-	plot->data = point_list_incref(data);
-	plot->xmin = point_list_find_x_min(data);
-	plot->xmax = point_list_find_x_max(data);
-	plot->ymin = point_list_find_y_min(data);
-	plot->ymax = point_list_find_y_max(data);
-	plot->defcol = 1;
-	plot->ref_count = 1;
-	
-	// Initialize the plplot stream & set the window envelope
-	plot->stream_num = point_list_plot_stream_count++;
-	plsstrm(plot->stream_num);
-	plsdev("xwin");
-	plinit();
-	plenv(plot->xmin, plot->xmax, plot->ymin, plot->ymax, 0, 0);
-	
+}
+
+point_list_plot_t *point_list_plot_incref(point_list_plot_t *plot) {
+	plot->ref_count++;
 	return plot;
 }
 
-point_list_plot_t *point_list_plot_create(point_list_t *data) {
-	
-	if (data == NULL) {
-		return (point_list_plot_t *) point_list_plot_ctor0();
-	} else {
-		return (point_list_plot_t *) point_list_plot_ctor(data);
-	}
-}
-
-point_list_plot_t *point_list_plot_incref(point_list_plot_t *plot_) {
-	
-	point_list_plot_t_ *plot = (point_list_plot_t_ *) plot_;
-	plot->ref_count++;
-	
-	return plot_;
-}
-
-static void point_list_plot_dtor(point_list_plot_t_ *plot) {
+void point_list_plot_decref(point_list_plot_t *plot) {
 	
 	if (--plot->ref_count == 0) {
 		if (plot->data) {
@@ -111,16 +104,67 @@ static void point_list_plot_dtor(point_list_plot_t_ *plot) {
 	}
 }
 
-void point_list_plot_decref(point_list_plot_t *plot_) {
-	
-	point_list_plot_t_ *plot = (point_list_plot_t_ *) plot_;
-	point_list_plot_dtor(plot);
-	
+point_list_t *point_list_plot_get_data(point_list_plot_t *plot) {
+	return plot->data;
 }
 
-int point_list_plot_refresh(const point_list_plot_t *plot_) {
+double point_list_plot_get_xmin(point_list_plot_t *plot) {
+	return plot->xmin;
+}
+
+double point_list_plot_get_xmax(point_list_plot_t *plot) {
+	return plot->xmax;
+}
+
+double point_list_plot_get_ymin(point_list_plot_t *plot) {
+	return plot->ymin;
+}
+
+double point_list_plot_get_ymax(point_list_plot_t *plot) {
+	return plot->ymax;
+}
+
+double point_list_plot_get_xmargin(point_list_plot_t *plot) {
+	return plot->xmargin;
+}
+
+void point_list_plot_set_xmargin(point_list_plot_t *plot, double margin) {
 	
-	point_list_plot_t_ *plot = (point_list_plot_t_ *) plot_;
+	// Save the value of margin
+	plot->xmargin = margin;
+	
+	// Recalculate xmin & xmax
+	double xsize = plot->xmax - plot->xmin;
+	plot->xmin -= (xsize * margin);
+	plot->xmax += (xsize * margin);
+	
+	// Reset the plot envelope
+	plsstrm(plot->stream_num);
+	plwind(plot->xmin, plot->xmax, plot->ymin, plot->ymax);
+}
+
+double point_list_plot_get_ymargin(point_list_plot_t *plot) {
+	return plot->ymargin;
+}
+
+void point_list_plot_set_ymargin(point_list_plot_t *plot, double margin) {
+	// Save the value of margin
+	plot->ymargin = margin;
+	
+	// Recalculate ymin & ymax
+	double ysize = plot->ymax - plot->ymin;
+	plot->ymin -= (ysize * margin);
+	plot->ymax += (ysize * margin);
+	
+	// Reset the plot envelope
+	plsstrm(plot->stream_num);
+	plwind(plot->xmin, plot->xmax, plot->ymin, plot->ymax);
+}
+
+
+
+int point_list_plot_refresh(const point_list_plot_t *plot) {
+	
 	plsstrm(plot->stream_num);
 	
 	double *x_array = point_list_x_array(plot->data);
@@ -135,9 +179,8 @@ int point_list_plot_refresh(const point_list_plot_t *plot_) {
 	return 0;
 }
 
-int point_list_plot_draw_hline(point_list_plot_t *plot_, double yval) {
+int point_list_plot_draw_hline(point_list_plot_t *plot, double yval) {
 	
-	point_list_plot_t_ *plot = (point_list_plot_t_ *) plot_;
 	plsstrm(plot->stream_num);
 	plcol0(3);
 	
@@ -151,9 +194,8 @@ int point_list_plot_draw_hline(point_list_plot_t *plot_, double yval) {
 	return 0;
 }
 
-int point_list_plot_draw_vline(point_list_plot_t *plot_, double xval) {
+int point_list_plot_draw_vline(point_list_plot_t *plot, double xval) {
 	
-	point_list_plot_t_ *plot = (point_list_plot_t_ *) plot_;
 	plsstrm(plot->stream_num);
 	plcol0(3);
 	
@@ -167,9 +209,8 @@ int point_list_plot_draw_vline(point_list_plot_t *plot_, double xval) {
 	return 0;
 }
 
-int point_list_plot_draw_crosshair(point_list_plot_t *plot_, double xval, double yval, double size) {
+int point_list_plot_draw_crosshair(point_list_plot_t *plot, double xval, double yval, double size) {
 	
-	point_list_plot_t_ *plot = (point_list_plot_t_ *) plot_;
 	plsstrm(plot->stream_num);
 	plcol0(3);
 	
@@ -188,6 +229,30 @@ int point_list_plot_draw_crosshair(point_list_plot_t *plot_, double xval, double
 }
 
 
+
+
+int point_list_plot_draw_pulse_peak(point_list_plot_t *plot, pulse_peak_t *peak, double size) {
+	
+	plsstrm(plot->stream_num);
+	plcol0(3);
+	
+	// Get peak positions
+	point_list_p *takeoff = pulse_peak_get_takeoff(peak);
+	point_list_p *apex = pulse_peak_get_apex(peak);
+	point_list_p *touchdown = pulse_peak_get_touchdown(peak);
+	
+	// Draw baseline
+	double bsln_xarray[2] = {point_list_get_point_x(takeoff), point_list_get_point_x(touchdown)};
+	double bsln_yarray[2] = {point_list_get_point_y(takeoff), point_list_get_point_y(touchdown)};
+	plline(2, bsln_xarray, bsln_yarray);
+	
+	// Draw apex crosshair
+	point_list_plot_draw_crosshair(plot, point_list_get_point_x(apex), point_list_get_point_y(apex), size);
+	
+	plcol0(plot->defcol);
+	
+	return 0;
+}
 
 
 

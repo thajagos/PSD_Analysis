@@ -45,7 +45,9 @@ typedef struct point_list_t {
     unsigned int ref_count;
 } point_list_t;
 
-typedef void *point_list_p;
+//typedef void *point_list_p;
+
+typedef struct point_list_p point_list_p;
 
 point_list_t *point_list_create();
 
@@ -70,6 +72,10 @@ int point_list_rem_next(point_list_t *list, point_list_p *pp, point_t **point);
 int point_list_del_next(point_list_t *list, point_list_p *pp);
 
 point_t *point_list_get_point(const point_list_p *pp);
+
+double point_list_get_point_x(const point_list_p *pp);
+
+double point_list_get_point_y(const point_list_p *pp);
 
 double *point_list_x_array(const point_list_t *list);
 

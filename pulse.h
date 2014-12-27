@@ -61,13 +61,8 @@ point_list_t *pulse_generate_function_for_existing(const point_list_t *data, siz
 
 /***** Trigger Object & Function Declarations *****/
 
-typedef struct pulse_trig_t {
-	point_list_t * const pulse;
-	point_list_p * const edge;
-	point_list_p * const max;
-	const double threshold;
-	const double baseline;
-} pulse_trig_t;
+typedef struct pulse_trig_t pulse_trig_t;
+
 
 pulse_trig_t *pulse_trig_create();
 
@@ -75,15 +70,81 @@ pulse_trig_t *pulse_trig_incref(pulse_trig_t *trigger);
 
 void pulse_trig_decref(pulse_trig_t *trigger);
 
+point_list_t *pulse_trig_get_pulse(pulse_trig_t *trigger);
+
+point_list_p *pulse_trig_get_edge(pulse_trig_t *trigger);
+
+point_list_p *pulse_trig_get_max(pulse_trig_t *trigger);
+
+double pulse_trig_get_threshold(pulse_trig_t *trigger);
+
+double pulse_trig_get_baseline(pulse_trig_t *trigger);
+
 int pulse_trig_leading_edge(point_list_t *data, pulse_trig_t **trig_p, double threshold);
+
+
+/***** Peak Object & Function Declarations *****/
+
+typedef struct pulse_peak_t pulse_peak_t;
+
+
+pulse_peak_t *pulse_peak_create(point_list_p *takeoff, point_list_p *apex, point_list_p *touchdown);
+
+pulse_peak_t *pulse_peak_incref(pulse_peak_t *peak);
+
+void pulse_peak_decref(pulse_peak_t *peak);
+
+point_list_p *pulse_peak_get_takeoff(pulse_peak_t *peak);
+
+point_list_p *pulse_peak_get_apex(pulse_peak_t *peak);
+
+point_list_p *pulse_peak_get_touchdown(pulse_peak_t *peak);
+
+pulse_peak_t *pulse_peak_copy(const pulse_peak_t *peak);
+
+
+/***** Peak List Object & Function Declarations *****/
+
+typedef struct pulse_peak_list_t pulse_peak_list_t;
+
+typedef struct pulse_peak_list_p pulse_peak_list_p;
+
+
+pulse_peak_list_t *pulse_peak_list_create();
+
+pulse_peak_list_t *pulse_peak_list_incref(pulse_peak_list_t *list);
+
+void pulse_peak_list_decref(pulse_peak_list_t *list);
+
+size_t pulse_peak_list_size(const pulse_peak_list_t *list);
+
+pulse_peak_list_p *pulse_peak_list_first(const pulse_peak_list_t *list);
+
+pulse_peak_list_p *pulse_peak_list_next(const pulse_peak_list_p *position);
+
+pulse_peak_list_p *pulse_peak_list_last(const pulse_peak_list_t *list);
+
+int pulse_peak_list_ins_next(pulse_peak_list_t *list, pulse_peak_list_p *position, pulse_peak_t *peak);
+
+int pulse_peak_list_rem_next(pulse_peak_list_t *list, pulse_peak_list_p *position, pulse_peak_t **peak);
+
+int pulse_peak_list_del_next(pulse_peak_list_t *list, pulse_peak_list_p *position);
+
+pulse_peak_t *pulse_peak_list_get_peak(const pulse_peak_list_p *position);
+
+pulse_peak_list_t *pulse_peak_list_copy(const pulse_peak_list_t *list);
 
 
 /***** Peak Finding Function Declarations *****/
 
 point_list_p *pulse_find_peak_simple(const point_list_t *data, point_list_p *start, double threshold);
 
-point_list_p *pulse_trig_find_peak_simple(const pulse_trig_t *trigger);
+pulse_peak_t *pulse_trig_find_peak_simple(const pulse_trig_t *trigger);
 
-point_list_t *pulse_trig_find_peak_multiple(const pulse_trig_t *trigger, double second_thresh);
+pulse_peak_list_t *pulse_trig_find_peak_multiple(const pulse_trig_t *trigger, double second_thresh);
+
+pulse_peak_list_t *pulse_find_peaks_hplctrad(const point_list_t *data, double takeoff_thresh, double touchdown_thresh, size_t bunchsize, size_t intervals);
+
+
 
 #endif

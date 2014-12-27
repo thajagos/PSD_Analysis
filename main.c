@@ -32,7 +32,7 @@ int main(int argc, char **argv) {
 	}
 	
 	// Apply n moving averages to pulse
-	for (int i = 0, n = 3; i < n; i++) {
+	for (int i = 0, n = 5; i < n; i++) {
 		pulse_moving_window_average(pulse, 5);
 	}
 	
@@ -44,6 +44,8 @@ int main(int argc, char **argv) {
 	
 	// Create plot for pulse
 	point_list_plot_t *pulse_plot = point_list_plot_create(pulse);
+	//point_list_plot_set_xmargin(pulse_plot, 0.05);
+	point_list_plot_set_ymargin(pulse_plot, 0.05);
 	point_list_plot_refresh(pulse_plot);
 	
 	// Process trigger for pulse
@@ -53,15 +55,27 @@ int main(int argc, char **argv) {
 	}
 	
 	// Draw trigger data onto pulse_plot
-	point_list_plot_draw_hline(pulse_plot, trigger->threshold);
-	point_list_plot_draw_vline(pulse_plot, point_get_x(point_list_get_point(trigger->edge)));
+	//point_list_plot_draw_hline(pulse_plot, pulse_trig_get_threshold(trigger));
+	//point_list_plot_draw_vline(pulse_plot, point_get_x(point_list_get_point(pulse_trig_get_edge(trigger))));
 	
 	// Find peak for trigger
+	/*
 	point_list_p *peak = pulse_trig_find_peak_simple(trigger);
 	point_t *peakpt = point_list_get_point(peak);
 	point_list_plot_draw_crosshair(pulse_plot, point_get_x(peakpt), point_get_y(peakpt), 0.05);
+	*/
+	//pulse_peak_t *peak = pulse_trig_find_peak_simple(trigger);
+	//point_list_plot_draw_pulse_peak(pulse_plot, peak, 0.025);
 	
-	
+	pulse_peak_list_t *peaks = pulse_find_peaks_hplctrad(pulse, 6000.0, 500.0, 50, 2);
+	if (peaks && pulse_peak_list_size(peaks) != 0) {
+		pulse_peak_list_p *position = pulse_peak_list_first(peaks);
+		do {
+			pulse_peak_t *peak = pulse_peak_list_get_peak(position);
+			point_list_p *takeoff = pulse_peak_get_takeoff(peak);
+			point_list_plot_draw_crosshair(pulse_plot, point_list_get_point_x(takeoff), point_list_get_point_y(takeoff), 0.025);			
+		} while ((position = pulse_peak_list_next(position)));
+	}
 	
 	/*
 	if (1) {
@@ -80,4 +94,6 @@ int main(int argc, char **argv) {
 	point_list_decref(pulse);
 	pulse_trig_decref(trigger);
 	point_list_plot_decref(pulse_plot);
+	pulse_peak_list_decref(peaks);
+
 }

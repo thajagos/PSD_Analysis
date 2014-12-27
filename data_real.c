@@ -115,7 +115,7 @@ point_list_t *point_list_copy(const point_list_t *list) {
         // Update the position pointers
         old_pos = point_list_next(old_pos);
         if (new_pos == NULL) {
-            // This is th ecase when the new list is still empty
+            // This is the case when the new list is still empty
             new_pos = point_list_first(newlist);
         } else {
             new_pos = point_list_next(new_pos);
@@ -165,6 +165,16 @@ int point_list_del_next(point_list_t *list, point_list_p *pp) {
 point_t *point_list_get_point(const point_list_p *pp) {
     llist_element_t *element = (llist_element_t *) pp;
     return (point_t *) llist_data(element);
+}
+
+double point_list_get_point_x(const point_list_p *pp) {
+	llist_element_t *element = (llist_element_t *) pp;
+	return ((point_t *) llist_data(element))->x;
+}
+
+double point_list_get_point_y(const point_list_p *pp) {
+	llist_element_t *element = (llist_element_t *) pp;
+	return ((point_t *) llist_data(element))->y;
 }
 
 double *point_list_x_array(const point_list_t *list) {
