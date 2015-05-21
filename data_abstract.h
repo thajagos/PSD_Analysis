@@ -3,7 +3,7 @@
 
 #include <stdlib.h>
 
-/***** Linked List Declarations *****/
+/***** Singly Linked List Declarations *****/
 
 // Define structure for linked list elements
 typedef struct llist_element_t {
@@ -18,10 +18,10 @@ typedef struct llist_t {
     void (*dtor)(void *self);       // Destructor for linked list elements
     llist_element_t *head;
     llist_element_t *tail;
-    unsigned int ref_count;
+    size_t ref_count;
 } llist_t;
 
-// Public interface
+// Public Interface
 
 llist_t *llist_create(void (*dtor)(void *data));
 
@@ -57,8 +57,148 @@ int llist_mergesort(llist_t *list, int (*compare)(const void *key1, const void *
  */
 
 
+/***** Doubly-Linked List Declarations *****/
 
-/***** Hash Table Declarations *****/
+// Define a structure for doubly-linked list elements
+typedef struct dllist_element_t {
+	void *data;
+	struct dllist_element_t *prev;
+	struct dllist_element_t *next;
+} dllist_element_t;
+
+// Define a structure for doubly-linked lists
+typedef struct dllist_t {
+	size_t size;
+	int (*match)(const void *key1, const void *key2);
+	void (*dtor)(void *self);       // Destructor for linked list elements
+	dllist_element_t *head;
+	dllist_element_t *tail;
+	size_t ref_count;
+} dllist_t;
+
+// Public Interface
+
+dllist_t *dllist_create(void (*dtor)(void *data));
+
+dllist_t *dllist_incref(dllist_t *list);
+
+void dllist_decref(dllist_t *list);
+
+int dllist_ins_next(dllist_t *list, dllist_element_t *element, const void *data);
+
+int dllist_ins_prev(dllist_t *list, dllist_element_t *element, const void *data);
+
+int dllist_remove(dllist_t *list, dllist_element_t *element, void **data);
+
+int dllist_delete(dllist_t *list, dllist_element_t *element);
+
+#define dllist_size(list) ( (list)->size )
+
+#define dllist_head(list) ( (list)->head )
+
+#define dllist_tail(list) ( (list)->tail )
+
+#define dllist_is_head(element) ( (element)->prev == NULL ? 1 : 0 )
+
+#define dllist_is_tail(element) ( (element)->next == NULL ? 1 : 0 )
+
+#define dllist_data(element) ( (element)->data )
+
+#define dllist_prev(element) ( (element)->prev )
+
+#define dllist_next(element) ( (element)->next )
+
+
+/***** Circular Linked List Declarations *****/
+
+// Define a structure for circular linked list elements
+typedef struct cllist_element_t {
+	void *data;
+	struct cllist_element_t *next;
+} cllist_element_t;
+
+// Define a structure for circular linked lists
+typedef struct cllist_t {
+	size_t size;
+	int (*match)(const void *key1, const void *key2);
+	void (*dtor)(void *self);       // Destructor for linked list elements
+	cllist_element_t *tail;
+	size_t ref_count;
+} cllist_t;
+
+// Public Interface
+
+cllist_t *cllist_create(void (*dtor)(void *data));
+
+cllist_t *cllist_incref(cllist_t *list);
+
+void cllist_decref(cllist_t *list);
+
+int cllist_ins_next(cllist_t *list, cllist_element_t *element, const void *data);
+
+int cllist_rem_next(cllist_t *list, cllist_element_t *element, void **data);
+
+int cllist_del_next(cllist_t *list, cllist_element_t *element);
+
+#define cllist_size(list) ( (list)->size )
+
+cllist_element_t *cllist_head(cllist_t *list);
+
+#define cllist_tail(list) ( (list)->tail )
+
+#define cllist_data(element) ( (element)->data )
+
+#define cllist_next(element) ( (element)->next )
+
+
+/***** Circular Doubly-Linked List Declarations *****/
+
+// Define a structure for circular doubly-linked list elements
+typedef struct cdllist_element_t {
+	void *data;
+	struct cdllist_element_t *prev;
+	struct cdllist_element_t *next;
+} cdllist_element_t;
+
+// Define a structure for circular doubly-linked lists
+typedef struct cdllist_t {
+	size_t size;
+	int (*match)(const void *key1, const void *key2);
+	void (*dtor)(void *self);       // Destructor for linked list elements
+	cdllist_element_t *head;
+	size_t ref_count;
+} cdllist_t;
+
+// Public Interface
+
+cdllist_t *cdllist_create(void (*dtor)(void *data));
+
+cdllist_t *cdllist_incref(cdllist_t *list);
+
+void cdllist_decref(cdllist_t *list);
+
+int cdllist_ins_next(cdllist_t *list, cdllist_element_t *element, const void *data);
+
+int cdllist_ins_prev(cdllist_t *list, cdllist_element_t *element, const void *data);
+
+int cdllist_remove(cdllist_t *list, cdllist_element_t *element, void **data);
+
+int cdllist_delete(cdllist_t *list, cdllist_element_t *element);
+
+#define cdllist_size(list) ( (list)->size )
+
+#define cdllist_head(list) ( (list)->head )
+
+cdllist_element_t *cdllist_tail(cdllist_t *list);
+
+#define cdllist_data(element) ( (element)->data )
+
+#define cdllist_prev(element) ( (element)->prev )
+
+#define cdllist_next(element) ( (element)->next )
+
+
+
 
 
 

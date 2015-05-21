@@ -1,0 +1,659 @@
+#define _GNU_SOURCE
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "parameters.h"
+
+#include "data_abstract.h"
+
+/***** Parameter Object Definitions *****/
+
+struct param_t {
+	char *key;
+	PARAM_VALUE_TYPE type;
+	size_t size;
+	void *data;
+	void (*dtor)(void *data);
+	size_t ref_count;
+};
+
+static void param_dtor(void *self_) {
+	
+	param_t *self = (param_t *) self_;
+	if (self != NULL) {
+		free(self->key);
+		
+		if (self->dtor != NULL) {
+			self->dtor(self->data);
+		}
+		
+		free(self);
+	}
+}
+
+param_t *param_create(const char *key, PARAM_VALUE_TYPE type, void *data, size_t size, void (*dtor)(void *data)) {
+	
+	// Check  that NULL was not passed as a value for key, data, or dtor
+	if (key == NULL || data == NULL || dtor == NULL) {
+		return NULL;
+	}
+	
+	// Check that a valid value of type was passed
+	if (type <= PARAM_VALUE_ERROR || type >= PARAM_VALUE_TYPECOUNT) {
+		return NULL;
+	}
+	
+	// Allocate storage for the new parameter object
+	param_t *param = malloc(sizeof(param_t));
+	if (param == NULL) {
+		return NULL;
+	}
+	
+	// Initialize default members
+	param->ref_count = 1;
+	
+	// Allocate storage for key & copy the string
+	if (asprintf(&param->key, "%s", key) == -1) {
+		param_dtor(param);
+		return NULL;
+	}
+	
+	// Allocate storage for data & copy byte for byte
+	if ((param->data = malloc(size)) == NULL) {
+		param_dtor(param);
+		return NULL;
+	}
+	if ((memcpy(param->data, data, size)) == NULL) {
+		param_dtor(param);
+		return NULL;
+	}
+	
+	// Copy data type, size & the dtor pointer
+	param->type = type;
+	param->size = size;
+	param->dtor = dtor;
+	
+	return param;
+}
+
+param_t *param_incref(param_t *param) {
+	
+	// Check that param is not NULL
+	if (param == NULL) {
+		return NULL;
+	}
+	
+	// Increment the ref_count and return param
+	param->ref_count++;
+	return param;
+}
+
+void param_decref(param_t *param) {
+
+	// Check that param is not NULL
+	if (param == NULL) {
+		return;
+	}
+	
+	// Decrement the ref_count and call the destructor if ref_count == 0
+	if (--param->ref_count == 0) {
+		param_dtor(param);
+	}
+}
+
+char *param_key(const param_t *param) {
+	return param->key;
+}
+
+PARAM_VALUE_TYPE param_type(const param_t *param) {
+	return param->type;
+}
+
+void *param_get_value(const param_t *param) {
+	return param->data;
+}
+
+int param_set_value(param_t *param, const char *key, PARAM_VALUE_TYPE type, void *data, size_t size, void (*dtor)(void *)) {
+	
+	// Check that NULL was not passed as a value for key, data or dtor
+	if (key == NULL || data == NULL || dtor == NULL) {
+		return -1;
+	}
+	
+	// Check that a valid value of type was passed
+	if (type <= PARAM_VALUE_ERROR || type >= PARAM_VALUE_TYPECOUNT) {
+		return -1;
+	}
+	
+	// Save temporary copy of the pointers & values in param
+	param_t param_copy = *param;
+	
+	// Allocate storage for key & copy the string value
+	if (asprintf(&param->key, "%s", key) == -1) {
+		*param = param_copy;
+		return -1;
+	}
+	
+	// Allocate storage for data & copy byte for byte
+	if ((param->data = malloc(size)) == NULL) {
+		*param = param_copy;
+		return -1;
+	}
+	if ((memcpy(param->data, data, size)) == NULL) {
+		*param = param_copy;
+		return -1;
+	}
+	
+	// Copy data type, size & the dtor pointer
+	param->type = type;
+	param->size = size;
+	param->dtor = dtor;
+	
+	// Free the old data via param_copy
+	free(param_copy.key);
+	param_copy.dtor(param_copy.data);
+	
+	return 0;
+}
+
+param_t *param_copy(const param_t *param) {
+	
+	// Create the new param object
+	param_t *copy = param_create(param->key, param->type, param->data, param->size, param->dtor);
+	
+	return copy;
+}
+
+
+/***** Parameter List Object Definitions *****/
+
+struct param_list_t {
+	char *type;
+	llist_t *parameters;
+	size_t ref_count;
+};
+
+param_list_t *param_list_create(const char *typename) {
+	
+	// Allocate storage for the new parameter list object
+	param_list_t *list = malloc(sizeof(param_list_t));
+	if (list == NULL) {
+		return NULL;
+	}
+	
+	// Initialize default members
+	list->ref_count = 1;
+	
+	// If typename is not NULL, allocate storage and copy string value
+	if (typename != NULL) {
+		if(asprintf(&list->type, "%s", typename) == -1) {
+			free(list);
+			return NULL;
+		}
+	}
+	
+	// Create an llist_t object for parameters, if unsuccessfull destroy list and return NULL
+	if((list->parameters = llist_create(param_dtor)) == NULL) {
+		free(list->type);
+		free(list);
+		return NULL;
+	}
+	
+	return list;
+}
+
+param_list_t *param_list_incref(param_list_t *list) {
+	
+	// Check that list is not NULL
+	if (list == NULL) {
+		return NULL;
+	}
+	
+	// Increment the ref_count and return list
+	list->ref_count++;
+	return list;
+}
+
+void param_list_decref(param_list_t *list) {
+	
+	// Check that list is not NULL
+	if (list == NULL) {
+		return;
+	}
+	
+	// Decrement the ref_count and free the list if ref_count == 0
+	if (--list->ref_count == 0) {
+		free(list->type);
+		llist_decref(list->parameters);
+		free(list);
+	}
+}
+
+char *param_list_type(const param_list_t *list) {
+	return list->type;
+}
+
+size_t param_list_size(const param_list_t *list) {
+	return llist_size(list->parameters);
+}
+
+param_list_p *param_list_first(const param_list_t *list) {
+	return (param_list_p *) llist_head(list->parameters);
+}
+
+param_list_p *param_list_next(const param_list_p *position) {
+	return (param_list_p *) llist_next( (llist_element_t *) position);
+}
+
+param_list_p *param_list_last(const param_list_t *list) {
+	return (param_list_p *) llist_tail(list->parameters);
+}
+
+int param_list_ins_next(param_list_t *list, param_list_p *position, param_t *param) {
+	llist_element_t *element = (llist_element_t *) position;
+	return llist_ins_next(list->parameters, element, param);
+}
+
+int param_list_rem_next(param_list_t *list, param_list_p *position, param_t **param) {
+	llist_element_t *element = (llist_element_t *) position;
+	return llist_rem_next(list->parameters, element, (void **) param);
+}
+
+int param_list_del_next(param_list_t *list, param_list_p *position) {
+	llist_element_t *element = (llist_element_t *) position;
+	return llist_del_next(list->parameters, element);
+}
+
+param_t *param_list_get_param(const param_list_p *position) {
+	llist_element_t *element = (llist_element_t *) position;
+	return (param_t *) llist_data(element);
+}
+
+param_list_t *param_list_copy(const param_list_t *list) {
+	
+	// Allocate the new parameter list object
+	param_list_t *newlist = param_list_create(list->type);
+	if (newlist == NULL) {
+		return NULL;
+	}
+	
+	// Step through list and copy each parameter to newlist
+	param_list_p *position = param_list_first(list);
+	do {
+		param_t *copy = param_copy(param_list_get_param(position));
+		param_list_ins_next(newlist, param_list_last(newlist), copy);
+		
+	} while ((position = param_list_next(position)));
+	
+	return newlist;
+}
+
+void *param_list_get_value(param_list_t *list, const char *key) {
+	
+	// Check that NULL was not passed for list or key
+	if (list == NULL || key == NULL) {
+		return NULL;
+	}
+	
+	// Step through list to search for the parameter with the corresponding key
+	void *search = NULL;
+	param_list_p *position = param_list_first(list);
+	do {
+		param_t *current = param_list_get_param(position);
+		
+		if (strcmp(current->key, key) == 0) {
+			search = current->data;
+			break;
+		}
+		
+	} while ((position = param_list_next(position)));
+	
+	return search;
+}
+
+int param_list_set_value(param_list_t *list, const char *key, PARAM_VALUE_TYPE type, void *data, size_t size, void (*dtor)(void *self)) {
+	
+	// Check that NULL was not passed for key, data, or dtor
+	if (key == NULL || data == NULL || dtor == NULL) {
+		return -1;
+	}
+	
+	// Check that a valid value of type was passed
+	if (type <= PARAM_VALUE_ERROR || PARAM_VALUE_TYPECOUNT) {
+		return -1;
+	}
+	
+	// Create new parameter object
+	param_t *param = param_create(key, type, data, size, dtor);
+	
+	// Add the parameter to the end of list
+	param_list_ins_next(list, param_list_last(list), param);
+	
+	return 0;
+}
+
+PARAM_VALUE_TYPE param_get_value_type(param_list_t *list, const char *key) {
+	
+	// Check that NULL was not passed for list or key
+	if (list == NULL || key == NULL) {
+		return PARAM_VALUE_ERROR;
+	}
+	
+	// Step through list to search for the parameter with the corresponding key
+	PARAM_VALUE_TYPE search = PARAM_VALUE_ERROR;
+	param_list_p *position = param_list_first(list);
+	do {
+		param_t *current = param_list_get_param(position);
+		
+		if (strcmp(current->key, key) == 0) {
+			search = current->type;
+			break;
+		}
+		
+	} while ((position = param_list_next(position)));
+	
+	return search;
+}
+
+
+/***** Parameter Type Object Definitions *****/
+
+struct param_list_type_kvp {
+	char *key;
+	PARAM_VALUE_TYPE type;
+};
+
+struct param_list_type_t {
+	char *name;
+	llist_t *kvpairs;
+	size_t ref_count;
+};
+
+static void param_list_type_kvp_dtor(void *self_) {
+	struct param_list_type_kvp *self = (struct param_list_type_kvp *) self_;
+	if (self != NULL) {
+		free(self->key);
+		free(self);
+	}
+}
+
+static void param_list_type_dtor(void *self_) {
+	param_list_type_t *self = (param_list_type_t *) self_;
+	if (self != NULL) {
+		free(self->name);
+		if(self->kvpairs) {
+			llist_decref(self->kvpairs);
+		}
+		free(self);
+	}
+}
+
+
+param_list_type_t *param_list_type_create(const char *name) {
+	
+	// Check that NULL was not passed as a value for name
+	if (name == NULL) {
+		return NULL;
+	}
+	
+	// Allocate storage for new type
+	param_list_type_t *type = malloc(sizeof(param_list_type_t));
+	if (type == NULL) {
+		return NULL;
+	}
+	
+	// Initialize default members
+	type->ref_count = 1;
+	
+	// Allocate storage for name & copy the string
+	if (asprintf(&type->name, "%s", name) == -1) {
+		param_list_type_dtor(type);
+		return NULL;
+	}
+	
+	// Create an llist_t object for kvpairs, if unsuccessfull destroy type and return NULL
+	if ((type->kvpairs = llist_create(param_list_type_kvp_dtor)) == NULL) {
+		param_list_type_dtor(type);
+		return NULL;
+	}
+	
+	return NULL;
+}
+
+param_list_type_t *param_list_type_incref(param_list_type_t *type) {
+
+	// Check that type is not NULL
+	if (type == NULL) {
+		return NULL;
+	}
+	
+	// Increment the ref_count and return type
+	type->ref_count++;
+	return type;
+}
+
+void param_list_type_decref(param_list_type_t *type) {
+	
+	// Check that type is not NULL
+	if (type == NULL) {
+		return;
+	}
+	
+	// Decrement the ref_count and call the destructor if ref_count == 0
+	if (--type->ref_count == 0) {
+		param_list_type_dtor(type);
+	}
+}
+
+size_t param_list_type_size(const param_list_type_t *type) {
+	return llist_size(type->kvpairs);
+}
+
+param_list_type_p *param_list_type_first(const param_list_type_t *type) {
+	return (param_list_type_p *) llist_head(type->kvpairs);
+}
+
+param_list_type_p *param_list_type_next(const param_list_type_p *position) {
+	return (param_list_type_p *) llist_next( (llist_element_t *) position);
+}
+
+param_list_type_p *param_list_type_last(const param_list_type_t *type) {
+	return (param_list_type_p *) llist_tail(type->kvpairs);
+}
+
+int param_list_type_ins_next(param_list_type_t *type, param_list_type_p *position, param_list_type_kvp *kvp) {
+	llist_element_t *element = (llist_element_t *) position;
+	return llist_ins_next(type->kvpairs, element, kvp);
+}
+
+int param_list_type_rem_next(param_list_type_t *type, param_list_type_p *position, param_list_type_kvp **kvp) {
+	llist_element_t *element = (llist_element_t *) position;
+	return llist_rem_next(type->kvpairs, element, (void **) kvp);
+}
+
+int param_list_type_del_next(param_list_type_t *type, param_list_type_p *position, param_list_type_kvp *kvp) {
+	llist_element_t *element = (llist_element_t *) position;
+	return llist_del_next(type->kvpairs, element);
+}
+
+param_list_type_kvp *param_list_type_get_kvp(param_list_type_p *position) {
+	llist_element_t *element = (llist_element_t *) position;
+	return (param_list_type_kvp *) llist_data(element);
+}
+
+
+/***** Parameter List Type Manager Object Definitions *****/
+
+struct param_list_tm_t {
+	llist_t *types;
+	size_t ref_count;
+};
+
+param_list_tm_t *param_list_tm_create() {
+	
+	// Allocate storage for new type manager
+	param_list_tm_t *tm = malloc(sizeof(param_list_tm_t));
+	if (tm == NULL) {
+		return NULL;
+	}
+	
+	// Initialize default members
+	tm->ref_count = 1;
+	
+	//  Create llist_t object to store types, if unsuccessfull free tm and return NULL
+	if ((tm->types = llist_create(param_list_type_dtor)) == NULL) {
+		free(tm);
+		return NULL;
+	}
+	
+	return tm;
+}
+
+param_list_tm_t *param_list_tm_incref(param_list_tm_t *tm) {
+	
+	// Check that tm is not NULL
+	if (tm == NULL) {
+		return NULL;
+	}
+	
+	// Increment the ref_count and return tm
+	tm->ref_count++;
+	return tm;
+}
+
+void param_list_tm_decref(param_list_tm_t *tm) {
+	
+	// Checm that tm is not NULL
+	if (tm == NULL) {
+		return;
+	}
+	
+	// Decrement the ref_count and free the type manager if ref_count == 0
+	if (--tm->ref_count == 0) {
+		llist_decref(tm->types);
+		free(tm);
+	}
+}
+
+size_t param_list_tm_size(const param_list_tm_t *tm) {
+	return llist_size(tm->types);
+}
+
+param_list_tm_p *param_list_tm_first(const param_list_tm_t *tm) {
+	return (param_list_tm_p *) llist_head(tm->types);
+}
+
+param_list_tm_p *param_list_tm_next(const param_list_tm_p *position) {
+	return (param_list_tm_p *) llist_next( (llist_element_t *) position);
+}
+
+param_list_tm_p *param_list_tm_last(const param_list_tm_t *tm) {
+	return (param_list_tm_p *) llist_tail(tm->types);
+}
+
+int param_list_tm_ins_next(param_list_tm_t *tm, param_list_tm_p *position, param_list_type_t *type) {
+	llist_element_t *element = (llist_element_t *) position;
+	return llist_ins_next(tm->types, element, type);
+}
+
+int param_list_tm_rem_next(param_list_tm_t *tm, param_list_tm_p *position, param_list_type_t **type) {
+	llist_element_t *element = (llist_element_t *) position;
+	return llist_rem_next(tm->types, element, (void **) type);
+}
+
+int param_list_tm_del_next(param_list_tm_t *tm, param_list_tm_p *position) {
+	llist_element_t *element = (llist_element_t *) position;
+	return llist_del_next(tm->types, element);
+}
+
+param_list_type_t *param_list_tm_get_type(param_list_tm_p *position) {
+	llist_element_t *element = (llist_element_t *) position;
+	return (param_list_type_t *) llist_data(element);
+}
+
+int param_list_tm_define_type(param_list_tm_t *tm, const char *name, ... ) {
+	
+	// Check that NULL was not passed for tm or name
+	if (tm == NULL || name == NULL) {
+		return -1;
+	}
+	
+	// Create new empty type object, if unsuccesfull return error
+	param_list_type_t *type = param_list_type_create(name);
+	if (type ==  NULL) {
+		return -1;
+	}
+	
+	// Step through & process the variable argument list
+	const char *key;
+	va_list ap;
+	va_start(ap, name);
+	
+	int result = 0;
+	
+	while ((key = va_arg(ap, const char *))) {
+		
+		// Create a new param_list_type_kvp object for the key argument
+		param_list_type_kvp *kvp = malloc(sizeof(param_list_type_kvp));
+		if (kvp == NULL) {
+			result = -1;
+			break;
+		}
+		
+		// Copy the key into kvp
+		if ((result = asprintf(&kvp->key, "%s", key)) == -1) {
+			param_list_type_kvp_dtor(kvp);
+			break;
+		}
+		
+		// Get the type from the argument list and copy it into kvp
+		kvp->type = va_arg(ap, int);
+		
+		// Add kvp to the end of type->kvpairs
+		param_list_type_ins_next(type, param_list_type_last(type), kvp);
+	}
+	
+	va_end(ap);
+	
+	if (result == -1) {
+		param_list_type_dtor(type);
+		return -1;
+	}
+	
+	// Insert the new type object at the end of tm->types
+	param_list_tm_ins_next(tm, param_list_tm_last(tm), type);
+	
+	return 0;
+}
+
+param_list_type_t *param_list_tm_search(param_list_tm_t *tm, const char *name) {
+	
+	// Check that NULL was not passed for tm or name
+	if (tm == NULL || name == NULL) {
+		return NULL;
+	}
+	
+	// Step through tm->types and search for a type with the corresponding name
+	param_list_type_t *search = NULL;
+	param_list_tm_p *position = param_list_tm_first(tm);
+	do {
+		param_list_type_t *current = param_list_tm_get_type(position);
+		
+		if (strcmp(current->name, name) == 0) {
+			search = current;
+			break;
+		}
+		
+	} while ((position = param_list_tm_next(position)));
+	
+	return search;
+}
+
+
+
+
+
+
+

@@ -1065,7 +1065,7 @@ pulse_peak_list_t *pulse_peak_list_create() {
 	// Initialize the each member with default values
 	list->ref_count = 1;
 	
-	// Create llist_t object for peaks, if unsiccessful free list and return NULL
+	// Create llist_t object for peaks, if unsuccessful free list and return NULL
 	if ((list->peaks = llist_create( (void (*)(void *)) pulse_peak_decref)) == NULL) {
 		free(list);
 		return NULL;
@@ -1361,7 +1361,7 @@ static point_list_p *hplctrad_find_peak_takeoff(point_list_p *start, point_list_
 		return NULL;
 	}
 	
-	// Check that bunch size & intervals are not zero
+	// Check that bunchsize & intervals are not zero
 	if (bunchsize == 0 || intervals == 0) {
 		return 0;
 	}
@@ -1370,24 +1370,100 @@ static point_list_p *hplctrad_find_peak_takeoff(point_list_p *start, point_list_
 	point_list_p *previous = start;
 	point_list_p *takeoff = NULL;
 	do {
-		// Check if the slope calculated over the bunch interval(s) is greater than threshold
+		// Check if the slope calculated over the bunch interval(s) is greater than takeoff_thresh
 		double slope = hplctrad_slope_bunch_interval(start, &start, bunchsize, intervals);
 		if (slope == NAN) {
-			// This means that only exactly one bunch (or less) was left in the data when the slope calculation was called for start; no further peak detection can be attempted and NULL shoudl be returned
+			// This means that only exactly one bunch (or less) was left in the data when the slope calculation was called for start; no further takeoff detection can be attempted and NULL should be returned
 			return NULL;
 		} else if (slope > takeoff_thresh) {
-			// This means a takeoff was found, break out of the loop and move on to the apex detection phase
+			// This means a takeoff was found
 			takeoff = previous;
 			break;
 		}
-		previous = start;
+		previous = *end = start;
 
 	} while ((start = point_list_next(start)));
 	
 	return takeoff;
 }
 
+static point_list_p *hplctrad_find_peak_apex(point_list_p *start, point_list_p **end, size_t bunchsize, size_t intervals) {
+	
+	// Check that start & end are not NULL and that bunchsize & intervals are not zero
+	if (start == NULL || end == NULL || bunchsize == 0 || intervals == 0) {
+		return NULL;
+	}
+	
+	// Beginning at start, step through the associated data & search for a peak apex
+	point_list_p *previous = start;
+	point_list_p *apex = NULL;
+	do {
+		// Check if the slope calculated over the bunch interval(s) is less than or equal to zero
+		double slope = hplctrad_slope_bunch_interval(start, &start, bunchsize, intervals);
+		if (slope == NAN) {
+			// This means that only exactly one bunch (or less) was left in the data when the slope calculation was called for start; no further apex detection can be attempted and NULL should be returned
+			return NULL;
+		} else if (slope <= 0) {
+			// This means an apex was found
+			apex = previous;
+			break;
+		}
+		previous = *end = start;
+		
+	} while ((start = point_list_next(start)));
+	
+	if (apex) {
+		// If a takeoff was found, begin with previous and step through (bunchsize * intervals) points of data and find the highest value
+		size_t n = 0;
+		start = previous;
+		do {
+			if (n == bunchsize * intervals) {
+				break;
+			}
+			double yval = point_list_get_point_y(start);
+			// Check if yval is greater than the y-value of apex, update apex if so
+			if (yval > point_list_get_point_y(apex)) {
+				apex = start;
+			}
+			
+		} while ((start = point_list_next(start)));
+	}	
+	
+	return apex;
+}
 
+static point_list_p *hplctrad_find_peak_touchdown(point_list_p *start, point_list_p **end, double touchdown_thresh, size_t bunchsize, size_t intervals) {
+	
+	// Check that start & end are not NULL and that touchdown_thresh is not NAN
+	if (start == NULL || end == NULL || touchdown_thresh == NAN) {
+		return NULL;
+	}
+	
+	// Check that bunchsize & intervals are not zero
+	if (bunchsize == 0 || intervals == 0) {
+		return NULL;
+	}
+	
+	// Beginning at start, step through the associated data & search for a peak touchdown
+	point_list_p *previous = start;
+	point_list_p *touchdown = NULL;
+	do {
+		// Check if the inverse of the slope calculated over the bunch interval(s) is less than touchdown_thresh
+		double slope = -1.0 * hplctrad_slope_bunch_interval(start, &start, bunchsize, intervals);
+		if (slope == NAN) {
+			// This means that only exactly one bunch (or less) was left in the data when the slope calculation was called for start; no further touchdown detection can be attepted and NULL should be returned
+			return NULL;
+		} else if (slope < touchdown_thresh) {
+			// This means a touchdown was found
+			touchdown = previous;
+			break;
+		}
+		previous = *end = start;
+		
+	} while ((start = point_list_next(start)));
+	
+	return touchdown;
+}
 
 static pulse_peak_t *hplctrad_find_peak(point_list_p *start, point_list_p **end, double takeoff_thresh, double touchdown_thresh, size_t bunchsize, size_t intervals) {
 	
@@ -1401,58 +1477,43 @@ static pulse_peak_t *hplctrad_find_peak(point_list_p *start, point_list_p **end,
 		return NULL;
 	}
 	
-	/*
-	// Initalize peak event position pointers
-	point_list_p *takeoff = NULL;
-	point_list_p *apex = NULL;
-	point_list_p *touchdown = NULL;
-	
-	// Beginning at start, step through the associated data & search for a peak takeoff
-	point_list_p *previous = start;
-	do {
-		// Check if the slope calculated over the bunch interval(s) is greater than threshold
-		double slope = hplctrad_slope_bunch_interval(start, &start, intervals);
-		if (slope == NAN) {
-			// This means that only exactly one bunch (or less) was left in the data when the slope calculation was called for start; no further peak detection can be attempted and NULL should be returned
-			return NULL;
-		} else if (slope > threshold) {
-			// This means a takeoff was found, break out of the loop and move on to the apex detection phase
-			takeoff = previous;
-			break;
-		}
-		previous = start;
-		
-	} while ((start = point_list_next(start)));
-	
-	// Check if takeoff is still NUll, return NULL if so
-	if (takeoff == NULL) {
+	// Allocate storage for the new peak
+	pulse_peak_t *peak = pulse_peak_create(NULL, NULL, NULL);
+	if (peak == NULL) {
 		return NULL;
 	}
-	*/
 	
-	point_list_p *takeoff = NULL;
-	takeoff = hplctrad_find_peak_takeoff(start, &start, takeoff_thresh, bunchsize, intervals);
+	// Search for peak takeoff
+	point_list_p *takeoff = hplctrad_find_peak_takeoff(start, &start, takeoff_thresh, bunchsize, intervals);
 	if (takeoff) {
-		pulse_peak_t *peak = pulse_peak_create(takeoff, NULL, NULL);
-		return peak;
-	}
-	
-	
-	
-	/*** From the current start position, search for the peak apex ***/
-	
-	/*
-	// Increment start & check if it NULL
-	start = point_list_next(start); 
-	if (start == NULL) {
+		peak->takeoff = takeoff;
+	} else {
+		pulse_peak_decref(peak);
 		return NULL;
 	}
-	*/
 	
+	// Search for peak apex
+	point_list_p *apex = hplctrad_find_peak_apex(point_list_next(start), &start, bunchsize, intervals);
+	if (apex) {
+		peak->apex = apex;
+	} else {
+		pulse_peak_decref(peak);
+		return NULL;
+	}
 	
+	// Search for peak touchdown
+	point_list_p *touchdown = hplctrad_find_peak_touchdown(point_list_next(start), &start, touchdown_thresh, bunchsize, intervals);
+	if (touchdown) {
+		peak->touchdown = touchdown;
+	} else {
+		pulse_peak_decref(peak);
+		return NULL;
+	}
 	
+	// Update end pointer
+	*end = start;
 	
-	return NULL;
+	return peak;
 }
 
 pulse_peak_list_t *pulse_find_peaks_hplctrad(const point_list_t *data, double takeoff_thresh, double touchdown_thresh, size_t bunchsize, size_t intervals) {
@@ -1467,8 +1528,10 @@ pulse_peak_list_t *pulse_find_peaks_hplctrad(const point_list_t *data, double ta
 		return NULL;
 	}
 	
+	/*
 	// Allocate a new peak list to hold the found peaks(s)
 	pulse_peak_list_t *list = pulse_peak_list_create();
+	*/
 	
 	// Calculate the bunching factor over which data points will be averaged and slope intervals will be calculated
 	//size_t bunchsize = peakwidth / 15;
@@ -1494,14 +1557,38 @@ pulse_peak_list_t *pulse_find_peaks_hplctrad(const point_list_t *data, double ta
 	} while ((position = point_list_next(position)));
 	*/
 	
+	/*
 	point_list_p *position = point_list_first(data);
 	pulse_peak_t *peak = NULL;
 	peak = hplctrad_find_peak(position, &position, takeoff_thresh, touchdown_thresh, bunchsize, intervals);
 	if (peak) {
 		pulse_peak_list_ins_next(list, pulse_peak_list_last(list), peak);
 	}
+	*/
 	
-	return list;
+	
+	
+	// Allocate a new peak list to hold the found peak(s)
+	pulse_peak_list_t *peaks = pulse_peak_list_create();
+	if (peaks == NULL) {
+		return NULL;
+	}
+	
+	// Step through data & search for peaks
+	point_list_p *position = point_list_first(data);
+	do {
+		pulse_peak_t *peak = hplctrad_find_peak(position, &position, takeoff_thresh, touchdown_thresh, bunchsize, intervals);
+		if (peak) {
+			// Add the found peak to the the peaak list
+			pulse_peak_list_ins_next(peaks, pulse_peak_list_last(peaks), peak);
+		} else {
+			break;
+		}
+		
+	} while ((position = point_list_next(position)));
+	
+	
+	return peaks;
 }
 
 

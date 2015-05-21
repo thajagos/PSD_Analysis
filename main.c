@@ -25,14 +25,14 @@ double expfunc(double x, size_t n, va_list ap) {
 int main(int argc, char **argv) {
 	
 	// Open csv file for pulse data
-	point_list_t *pulse = load_badpulse_csv_to_point_list("SH2_001.csv", ",");
+	point_list_t *pulse = load_badpulse_csv_to_point_list("PR1_001.csv", ",");
 	if (pulse == NULL) {
 		printf("Load failure\n");
 		return EXIT_FAILURE;
 	}
 	
 	// Apply n moving averages to pulse
-	for (int i = 0, n = 5; i < n; i++) {
+	for (int i = 0, n = 3; i < n; i++) {
 		pulse_moving_window_average(pulse, 5);
 	}
 	
@@ -67,13 +67,30 @@ int main(int argc, char **argv) {
 	//pulse_peak_t *peak = pulse_trig_find_peak_simple(trigger);
 	//point_list_plot_draw_pulse_peak(pulse_plot, peak, 0.025);
 	
-	pulse_peak_list_t *peaks = pulse_find_peaks_hplctrad(pulse, 6000.0, 500.0, 50, 2);
+	pulse_peak_list_t *peaks = pulse_find_peaks_hplctrad(pulse, 500.0, 5.0, 2, 3);
 	if (peaks && pulse_peak_list_size(peaks) != 0) {
 		pulse_peak_list_p *position = pulse_peak_list_first(peaks);
 		do {
 			pulse_peak_t *peak = pulse_peak_list_get_peak(position);
+			
+			/*
+			// Draw crosshair for takeoff
 			point_list_p *takeoff = pulse_peak_get_takeoff(peak);
-			point_list_plot_draw_crosshair(pulse_plot, point_list_get_point_x(takeoff), point_list_get_point_y(takeoff), 0.025);			
+			point_list_plot_draw_crosshair(pulse_plot, point_list_get_point_x(takeoff), point_list_get_point_y(takeoff), 0.025);
+			
+			// Draw crosshair for apex
+			point_list_p *apex = pulse_peak_get_apex(peak);
+			point_list_plot_draw_crosshair(pulse_plot, point_list_get_point_x(apex), point_list_get_point_y(apex), 0.025);
+			
+			// Draw crosshair for touchdown
+			point_list_p *touchdown = pulse_peak_get_touchdown(peak);
+			point_list_plot_draw_crosshair(pulse_plot, point_list_get_point_x(touchdown), point_list_get_point_y(touchdown), 0.025);
+			*/
+			
+			// Draw peak
+			
+			point_list_plot_draw_pulse_peak(pulse_plot, peak, 0.025);
+			
 		} while ((position = pulse_peak_list_next(position)));
 	}
 	
