@@ -1,6 +1,8 @@
 #ifndef PSD_ANALYSIS_H
 #define PSD_ANALYSIS_H
 
+#include <stdbool.h>
+
 #include "csv_file.h"
 #include "data_real.h"
 
@@ -13,5 +15,7 @@ csv_file_t *point_list_to_csv(const point_list_t *list);
 point_list_t *load_csv_to_point_list(const char *path, const char *delimiter);
 
 point_list_t *load_badpulse_csv_to_point_list(const char *path, const char *delimiter);
+
+point_list_t *read_hex_to_point_list(FILE* hexdata, double xor, double xinc, double yor, double yinc, bool ext_range);
 
 #endif

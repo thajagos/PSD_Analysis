@@ -1,6 +1,8 @@
 #define _GNU_SOURCE
 
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "PSD_Analysis.h"
 #include "pulse.h"
@@ -186,6 +188,52 @@ point_list_t *load_badpulse_csv_to_point_list(const char *path, const char *deli
 	
 	return data;
 }
+
+point_list_t *read_hex_to_point_list(FILE* hexdata, double xor, double xinc, double yor, double yinc, bool ext_range) {
+	
+	// Check that hexdata is not NULL
+	if (hexdata == NULL) {
+		return NULL;
+	}
+	
+	// Set up buffer & call getline() to get the hex data in string form
+	size_t buffersize = 0;
+	char *buffer = NULL;
+	if (getline(&buffer, &buffersize, hexdata) == -1) {
+		return NULL;
+	}
+	
+	// Create new point list object
+	point_list_t *list = point_list_create();
+	if (list == NULL) {
+		return NULL;
+	}
+	
+	// Parse the buffer string to convert hex values to doubles and calculate the corresponding point values
+	char *token = strtok(buffer, " \n");
+	double x_value = xor;
+	do {
+		// Calculate the y-value of from the hex data
+		long int y_int = strtol(token, NULL, 0);
+		double y_value = (125 - y_int) * yinc - yor;
+		
+		// Create a new point and insert it into list
+		point_t *newpoint = point_create(x_value, y_value);
+		point_list_ins_next(list, point_list_last(list), newpoint);
+		
+		// Calculate the next x-value
+		x_value += xinc;
+		
+	} while ((token = strtok(NULL, " \n")) != NULL);
+	
+	// Cleanup
+	free(buffer);
+	
+	return list;
+}
+
+
+
 
 
 
