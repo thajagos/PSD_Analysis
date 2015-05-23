@@ -7,6 +7,7 @@
 #include "PSD_Analysis.h"
 
 #include "filemanager.h"
+#include "parameters.h"
 #include "plot.h"
 
 int main(int argc, char **argv) {
@@ -14,11 +15,8 @@ int main(int argc, char **argv) {
 	// Initialize the file manager object
 	fm_manager_t *filemanager = fm_manager_create();
 	
-	// Print the maximum allowed number of active files
-	printf("Maximum allowed number of active files is: %zu\n", fm_manager_maxactive(filemanager));
-	
-	// Create a file refrence list object to hold all of the data files to be accessed
-	fm_reflist_t *fileref_list = fm_reflist_create();
+	// Initialize the parameter list type manager
+	param_list_tm_t *param_tm = param_list_tm_create();
 	
 	// Get the current working directory
 	char cwd[4096];
@@ -31,6 +29,8 @@ int main(int argc, char **argv) {
 	asprintf(&datafolder, "%s/%s", cwd, datadir);
 	printf("Data directory is: %s\n", datafolder);
 	
+	// Create a list of file references to hold all of the data files to be accessed
+	fm_reflist_t *fileref_list = fm_reflist_create();
 	for (size_t i = 1; i <= 25; i++) {
 		
 		// Build the file name
@@ -41,7 +41,6 @@ int main(int argc, char **argv) {
 		
 		// Create the file reference
 		fm_fileref_t *newfile = fm_manager_create_fileref_inactive(filemanager, datapath, FM_FILE_READ);
-		printf("File pointer to newly activated file is: %p\n", (void *) fm_fileref_stream(newfile));
 		
 		// Add the file to the refrence list
 		fm_reflist_ins_next(fileref_list, fm_reflist_last(fileref_list), newfile);
@@ -51,41 +50,52 @@ int main(int argc, char **argv) {
 		free(datapath);
 	}
 	
-	// Print the active & inactive file lists
-	printf("Active File List:\n");
-	if (fm_manager_active_size(filemanager) == 0) {
-		printf("There are no active files in the manager!\n");
-	} else {
-		fm_manager_print_active_paths(filemanager, stdout);
-	}
-	printf("Inactive File List:\n");
-	if (fm_manager_inactive_size(filemanager) == 0) {
-		printf("There are no inactive files in the manager!\n");
-	} else {
-		fm_manager_print_inactive_paths(filemanager, stdout);
-	}
+	// Build the path for the data range json text file & create an active file reference
+	char *datarange_filename = "DataRange.txt";
+	char *datarange_path;
+	asprintf(&datarange_path, "%s/%s", datafolder, datarange_filename);
+	printf("Data range file path is: %s\n", datarange_path);
+	fm_fileref_t *datarange_file = fm_manager_create_fileref_active(filemanager, datarange_path, FM_FILE_READ);
+	free(datarange_path);
 	
-	// Print the overall file list
-	printf("Accessed Files:\n");
-	if(fm_reflist_size(fileref_list) == 0) {
-		printf("There are no file in fileref_list!\n");
-	} else {
-		fm_reflist_print_paths(fileref_list, stdout);
-	}
+	// Define a parameter list type to hold the data range data
+	param_list_tm_define_type(param_tm, "DataRange", "Extended Range?", PARAM_VALUE_BOOL, "WPOS", PARAM_VALUE_INT, "XOR", PARAM_VALUE_REAL, "XINC", PARAM_VALUE_REAL, "YOR", PARAM_VALUE_REAL, "YINC", PARAM_VALUE_REAL, NULL);
+	printf("Number of defined parameter types is: %zu\n", param_list_tm_size(param_tm));
+	
+	// Build a parameter list from the data range file using the defined parameter type
+	param_data_t *datarange_resource = param_data_json_create(param_tm, fm_fileref_stream(datarange_file));
+	param_list_t *datarange_param = param_data_build_list_for_type(datarange_resource, "DataRange");
+	param_data_decref(datarange_resource);
+	
+	// Build a psd_datarange_t struct from the parameter list
+	
+	struct psd_datarange_t range; //= {-5.76E-9, 2E-11, 0.402, 0.00536, true, 402};
+	
+	range.xor = param_list_get_real(datarange_param, "XOR");
+	range.xinc = param_list_get_real(datarange_param, "XINC");
+	range.yor = param_list_get_real(datarange_param, "YOR");
+	range.yinc = param_list_get_real(datarange_param, "YINC");
+	range.ext_range = param_list_get_bool(datarange_param, "Extended Range?");
+	range.wpos = param_list_get_int(datarange_param, "WPOS");
 	
 	// Convert the first file in the reference list to a point list
 	fm_fileref_t *first = fm_reflist_get_fileref(fm_reflist_first(fileref_list));
-	point_list_t *data1 = read_hex_to_point_list(fm_fileref_stream(first), -5.76E-9, 2E-11, 0.402, 0.00536, false);
+	point_list_t *data1 = read_hex_to_point_list(fm_fileref_stream(first), range);
 	printf("Size of new point list is: %zu\n", point_list_size(data1));
+	
+
+	// Plot the point list
 	point_list_plot_t *plot = point_list_plot_create(data1);
 	point_list_plot_refresh(plot);
+	point_list_plot_decref(plot);
+	
 	
 	// Cleanup
  	fm_manager_decref(filemanager);
+	param_list_tm_decref(param_tm);
 	fm_reflist_decref(fileref_list);
 	point_list_decref(data1);
 	free(datafolder);
-	point_list_plot_decref(plot);
 	
 	return 0;
 }

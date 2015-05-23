@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 
+#include <jansson.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -175,6 +176,10 @@ struct param_list_t {
 	size_t ref_count;
 };
 
+static void param_list_child_list_dtor(void *self) {
+	param_list_decref((param_list_t *) self);
+}
+
 param_list_t *param_list_create(const char *typename) {
 	
 	// Allocate storage for the new parameter list object
@@ -290,50 +295,6 @@ param_list_t *param_list_copy(const param_list_t *list) {
 	return newlist;
 }
 
-void *param_list_get_value(param_list_t *list, const char *key) {
-	
-	// Check that NULL was not passed for list or key
-	if (list == NULL || key == NULL) {
-		return NULL;
-	}
-	
-	// Step through list to search for the parameter with the corresponding key
-	void *search = NULL;
-	param_list_p *position = param_list_first(list);
-	do {
-		param_t *current = param_list_get_param(position);
-		
-		if (strcmp(current->key, key) == 0) {
-			search = current->data;
-			break;
-		}
-		
-	} while ((position = param_list_next(position)));
-	
-	return search;
-}
-
-int param_list_set_value(param_list_t *list, const char *key, PARAM_VALUE_TYPE type, void *data, size_t size, void (*dtor)(void *self)) {
-	
-	// Check that NULL was not passed for key, data, or dtor
-	if (key == NULL || data == NULL || dtor == NULL) {
-		return -1;
-	}
-	
-	// Check that a valid value of type was passed
-	if (type <= PARAM_VALUE_ERROR || PARAM_VALUE_TYPECOUNT) {
-		return -1;
-	}
-	
-	// Create new parameter object
-	param_t *param = param_create(key, type, data, size, dtor);
-	
-	// Add the parameter to the end of list
-	param_list_ins_next(list, param_list_last(list), param);
-	
-	return 0;
-}
-
 PARAM_VALUE_TYPE param_get_value_type(param_list_t *list, const char *key) {
 	
 	// Check that NULL was not passed for list or key
@@ -357,12 +318,82 @@ PARAM_VALUE_TYPE param_get_value_type(param_list_t *list, const char *key) {
 	return search;
 }
 
+const void *param_list_get_value(const param_list_t *list, const char *key) {
+	
+	// Check that NULL was not passed for list or key
+	if (list == NULL || key == NULL) {
+		return NULL;
+	}
+	
+	// Step through list to search for the parameter with the corresponding key
+	void *search = NULL;
+	param_list_p *position = param_list_first(list);
+	do {
+		param_t *current = param_list_get_param(position);
+		
+		if (strcmp(current->key, key) == 0) {
+			search = current->data;
+			break;
+		}
+		
+	} while ((position = param_list_next(position)));
+	
+	return search;
+}
+
+const char *param_list_get_string(const param_list_t *list, const char *key) {
+	return (char *) param_list_get_value(list, key);
+}
+
+long long param_list_get_int(const param_list_t *list, const char *key) {
+	return *(long long *) param_list_get_value(list, key);
+}
+
+double param_list_get_real(const param_list_t *list, const char *key) {
+	return *(double *) param_list_get_value(list, key);
+}
+
+bool param_list_get_bool(const param_list_t *list, const char *key) {
+	return *(bool *) param_list_get_value(list, key);
+}
+
+const param_list_t *param_list_get_list(const param_list_t *list, const char *key) {
+	return (param_list_t *) param_list_get_value(list, key);
+}
+
+int param_list_set_value(param_list_t *list, const char *key, PARAM_VALUE_TYPE type, void *data, size_t size, void (*dtor)(void *self)) {
+	
+	// Check that NULL was not passed for key, data, or dtor
+	if (key == NULL || data == NULL || dtor == NULL) {
+		return -1;
+	}
+	
+	// Check that a valid value of type was passed
+	if (type <= PARAM_VALUE_ERROR || PARAM_VALUE_TYPECOUNT) {
+		return -1;
+	}
+	
+	// Create new parameter object
+	param_t *param = param_create(key, type, data, size, dtor);
+	
+	// Add the parameter to the end of list
+	param_list_ins_next(list, param_list_last(list), param);
+	
+	return 0;
+}
+
 
 /***** Parameter Type Object Definitions *****/
 
 struct param_list_type_kvp {
 	char *key;
 	PARAM_VALUE_TYPE type;
+};
+
+struct param_list_type_kvp_parent {
+	char *key;
+	PARAM_VALUE_TYPE type;
+	param_list_type_t *child;
 };
 
 struct param_list_type_t {
@@ -389,7 +420,6 @@ static void param_list_type_dtor(void *self_) {
 		free(self);
 	}
 }
-
 
 param_list_type_t *param_list_type_create(const char *name) {
 	
@@ -419,7 +449,7 @@ param_list_type_t *param_list_type_create(const char *name) {
 		return NULL;
 	}
 	
-	return NULL;
+	return type;
 }
 
 param_list_type_t *param_list_type_incref(param_list_type_t *type) {
@@ -445,6 +475,10 @@ void param_list_type_decref(param_list_type_t *type) {
 	if (--type->ref_count == 0) {
 		param_list_type_dtor(type);
 	}
+}
+
+const char *param_list_type_name(const param_list_type_t *type) {
+	return type->name;
 }
 
 size_t param_list_type_size(const param_list_type_t *type) {
@@ -491,6 +525,10 @@ struct param_list_tm_t {
 	size_t ref_count;
 };
 
+static void param_list_tm_type_dtor(void *self) {
+	param_list_type_decref((param_list_type_t *) self);
+}
+
 param_list_tm_t *param_list_tm_create() {
 	
 	// Allocate storage for new type manager
@@ -503,7 +541,7 @@ param_list_tm_t *param_list_tm_create() {
 	tm->ref_count = 1;
 	
 	//  Create llist_t object to store types, if unsuccessfull free tm and return NULL
-	if ((tm->types = llist_create(param_list_type_dtor)) == NULL) {
+	if ((tm->types = llist_create(param_list_tm_type_dtor)) == NULL) {
 		free(tm);
 		return NULL;
 	}
@@ -525,7 +563,7 @@ param_list_tm_t *param_list_tm_incref(param_list_tm_t *tm) {
 
 void param_list_tm_decref(param_list_tm_t *tm) {
 	
-	// Checm that tm is not NULL
+	// Check that tm is not NULL
 	if (tm == NULL) {
 		return;
 	}
@@ -595,21 +633,34 @@ int param_list_tm_define_type(param_list_tm_t *tm, const char *name, ... ) {
 	
 	while ((key = va_arg(ap, const char *))) {
 		
-		// Create a new param_list_type_kvp object for the key argument
-		param_list_type_kvp *kvp = malloc(sizeof(param_list_type_kvp));
-		if (kvp == NULL) {
+		param_list_type_kvp *kvp;
+		
+		// Check the type of the key argument
+		PARAM_VALUE_TYPE valuetype = va_arg(ap, PARAM_VALUE_TYPE);
+		if (valuetype == PARAM_VALUE_ERROR || valuetype == PARAM_VALUE_TYPECOUNT) {
 			result = -1;
 			break;
+		} else if (valuetype == PARAM_VALUE_LIST) {
+			struct param_list_type_kvp_parent *kvp_p = malloc(sizeof(struct param_list_type_kvp_parent));
+			if (kvp_p == NULL) {
+				result = -1;
+				break;
+			}
+			kvp_p->child = param_list_type_incref(va_arg(ap, param_list_type_t *));
+			kvp = (param_list_type_kvp *) kvp_p;
+		} else {
+			if ((kvp = malloc(sizeof(param_list_type_kvp))) == NULL) {
+				result = -1;
+				break;
+			}
 		}
 		
-		// Copy the key into kvp
+		// Set the type and key of kvp
+		kvp->type = valuetype;
 		if ((result = asprintf(&kvp->key, "%s", key)) == -1) {
 			param_list_type_kvp_dtor(kvp);
 			break;
 		}
-		
-		// Get the type from the argument list and copy it into kvp
-		kvp->type = va_arg(ap, int);
 		
 		// Add kvp to the end of type->kvpairs
 		param_list_type_ins_next(type, param_list_type_last(type), kvp);
@@ -635,6 +686,11 @@ param_list_type_t *param_list_tm_search(param_list_tm_t *tm, const char *name) {
 		return NULL;
 	}
 	
+	// Check to see if the type manager is empty
+	if (param_list_tm_size(tm) == 0) {
+		return NULL;
+	}
+	
 	// Step through tm->types and search for a type with the corresponding name
 	param_list_type_t *search = NULL;
 	param_list_tm_p *position = param_list_tm_first(tm);
@@ -650,6 +706,238 @@ param_list_type_t *param_list_tm_search(param_list_tm_t *tm, const char *name) {
 	
 	return search;
 }
+
+
+/***** Generic Parameter Data Object Type Definitions *****/
+
+struct param_data_t {
+	param_list_tm_t *tm;
+	void (*dtor)(param_data_t *self);
+	void *resource;
+	param_list_t *(*build_list_for_type)(param_data_t *self, param_list_type_t *type);
+	size_t ref_count;
+};
+
+param_data_t *param_data_incref(param_data_t *data) {
+	
+	// Check that data is not NULL
+	if (data == NULL) {
+		return NULL;
+	}
+	
+	// Increment the ref_count and return data
+	data->ref_count++;
+	return data;
+}
+
+void param_data_decref(param_data_t *data) {
+	
+	// Check that data is not NULL
+	if (data == NULL) {
+		return;
+	}
+	
+	// Decrement the ref_count and free data if ref_count == 0
+	if (--data->ref_count == 0) {
+		data->dtor(data);
+		free(data);
+	}
+}
+
+param_list_t *param_data_build_list_for_type(param_data_t *data, const char *typename) {
+	
+	// Check that data & typename are not NULL
+	if (data == NULL || typename == NULL) {
+		return NULL;
+	}
+	
+	// Retrieve the type definintion from the type manager
+	param_list_type_t *type = param_list_tm_search(data->tm, typename);
+	if (type == NULL) {
+		return NULL;
+	}
+	
+	return data->build_list_for_type(data, type);
+}
+
+
+/***** Parameter JSON Data Object Definitions *****/
+
+static void param_data_json_dtor(param_data_t *self) {
+		json_decref((json_t *) self->resource);
+}
+
+static param_list_t *param_data_json_build_list_for_type_recursive(json_t *data, param_list_type_t *type) {
+	
+	// Create an empty parameter list object
+	param_list_t *newlist = param_list_create(param_list_type_name(type));
+	if (newlist == NULL) {
+		return NULL;
+	}
+	
+	// Step through the parameter list type definition and retrieve each entry from the json data
+	int result = 0;
+	param_list_type_p *position = param_list_type_first(type);
+	do {
+		
+		// Get the lookup key & value type from the kvp definition of the current postion
+		param_list_type_kvp *kvp = param_list_type_get_kvp(position);
+		char *key = kvp->key;
+		PARAM_VALUE_TYPE valuetype = kvp->type;
+		
+		// Search the json data with the lookup key
+		json_t *search = json_object_get(data, key);
+		if (search == NULL) {
+			// The json data does not contain an entry for the lookup key
+			result = -1;
+			break;
+		}
+		
+		// Validate the type of the retrieved json value and set the corresponding value in parameter
+		union {
+			char *string;
+			long long *integer;
+			double *real;
+			bool *boolean;
+			param_list_t *list;
+		} depack;
+		
+		// Match the type of the retrieved json data to the type expected for the key-value pair defined in the type entry
+		param_t *parameter = NULL;
+		int typematch = 0;
+		json_type test_type;
+		
+		switch (test_type = json_typeof(search)) {
+
+			case JSON_STRING:
+				if (valuetype != PARAM_VALUE_STRING || asprintf(&depack.string, "%s", json_string_value(search)) == -1) {
+					typematch = -1;
+					break;
+				}
+				parameter = param_create(key, valuetype, (void *) depack.string, strlen(depack.string) + 1, free);
+				break;
+			
+			case JSON_INTEGER:
+				
+				if (valuetype == PARAM_VALUE_INT) {
+					if ((depack.integer = malloc(sizeof(long long int))) == NULL) {
+						typematch = -1;
+						break;
+					}
+					*depack.integer = json_integer_value(search);
+					parameter = param_create(key, valuetype, (void *) depack.integer, sizeof(long long int), free);
+					break;
+				} else if (valuetype == PARAM_VALUE_REAL) {
+					if ((depack.real = malloc(sizeof(double))) == NULL) {
+						typematch = -1;
+						break;
+					}
+					*depack.real = json_number_value(search);
+					parameter = param_create(key, valuetype, (void *) depack.real, sizeof(double), free);
+				} else {
+					typematch = -1;
+					break;
+				}
+				break;
+				
+			case JSON_REAL:
+				if (valuetype != PARAM_VALUE_REAL || (depack.real = malloc(sizeof(double))) == NULL) {
+					typematch = -1;
+					break;
+				}
+				*depack.real = json_real_value(search);
+				parameter = param_create(key, valuetype, (void *) depack.real, sizeof(double), free);
+				break;
+				
+			case JSON_TRUE: case JSON_FALSE:
+				if (valuetype != PARAM_VALUE_BOOL || (depack.boolean = malloc(sizeof(bool))) == NULL) {
+					typematch = -1;
+					break;
+				}
+				test_type == JSON_TRUE ? (*depack.boolean = true) : (*depack.boolean = false);
+				parameter = param_create(key, valuetype, (void *) depack.boolean, sizeof(bool), free);
+				break;
+				
+			case JSON_OBJECT:
+				if (valuetype != PARAM_VALUE_LIST ) {
+					typematch = -1;
+					break;
+				}
+				param_list_type_t *childtype = ((struct param_list_type_kvp_parent *) kvp)->child;
+				param_list_t *child;
+				if ((child = param_data_json_build_list_for_type_recursive(search, childtype)) == NULL) {
+					typematch = -1;
+					break;
+				}
+				parameter = param_create(key, valuetype, (void *) child, sizeof(param_list_t *), param_list_child_list_dtor);
+				break;
+			
+			default:
+				typematch = -1;
+				break;
+		}
+		
+		// Check if any error occured during the type matching
+		if (typematch == -1) {
+			result = -1;
+			param_decref(parameter);
+			break;
+		}
+		
+		// Insert the parameter at the end of newlist
+		if (param_list_ins_next(newlist, param_list_last(newlist), parameter) == -1) {
+			result = -1;
+			break;
+		}
+		
+	} while ((position = param_list_type_next(position)));
+	
+	// Check to see that no error occured before returning newlist
+	if (result == -1) {
+		param_list_decref(newlist);
+		return NULL;
+	} else {
+		return newlist;
+	}
+}
+
+static param_list_t *param_data_json_build_list_for_type(param_data_t *self, param_list_type_t *type) {
+	
+	json_t *json = (json_t *) self->resource;
+	
+	// Call the recursive function to build the parameter list
+	return param_data_json_build_list_for_type_recursive(json, type);
+}
+
+param_data_t *param_data_json_create(param_list_tm_t *tm, FILE *stream) {
+	
+	// Check that NULL was not passed for tm or stream
+	if (tm == NULL || stream == NULL) {
+		return NULL;
+	}
+	
+	// Allocate storage for the new JSON data object
+	param_data_t *data = malloc(sizeof(param_data_t));
+	if (data == NULL) {
+		return NULL;
+	}
+	
+	// Initialize default members
+	data->tm = tm;
+	data->dtor = param_data_json_dtor;
+	data->build_list_for_type = param_data_json_build_list_for_type;
+	data->ref_count = 1;
+	
+	// Decode the data from stream to create a new json_t object
+	if ((data->resource = json_loadf(stream, 0, NULL)) == NULL) {
+		free(data);
+		return NULL;
+	}
+	
+	return data;
+}
+
+
 
 
 

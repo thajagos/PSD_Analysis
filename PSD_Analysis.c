@@ -189,7 +189,7 @@ point_list_t *load_badpulse_csv_to_point_list(const char *path, const char *deli
 	return data;
 }
 
-point_list_t *read_hex_to_point_list(FILE* hexdata, double xor, double xinc, double yor, double yinc, bool ext_range) {
+point_list_t *read_hex_to_point_list(FILE* hexdata, struct psd_datarange_t range) {
 	
 	// Check that hexdata is not NULL
 	if (hexdata == NULL) {
@@ -209,20 +209,25 @@ point_list_t *read_hex_to_point_list(FILE* hexdata, double xor, double xinc, dou
 		return NULL;
 	}
 	
+	// If the extended range flag is true, compute the starting value of xor
+	if (range.ext_range == true) {
+		range.xor -= (range.wpos - 1) * range.xinc;
+	}
+	
 	// Parse the buffer string to convert hex values to doubles and calculate the corresponding point values
 	char *token = strtok(buffer, " \n");
-	double x_value = xor;
+	double x_value = range.xor;
 	do {
 		// Calculate the y-value of from the hex data
 		long int y_int = strtol(token, NULL, 0);
-		double y_value = (125 - y_int) * yinc - yor;
+		double y_value = (125 - y_int) * range.yinc - range.yor;
 		
 		// Create a new point and insert it into list
 		point_t *newpoint = point_create(x_value, y_value);
 		point_list_ins_next(list, point_list_last(list), newpoint);
 		
 		// Calculate the next x-value
-		x_value += xinc;
+		x_value += range.xinc;
 		
 	} while ((token = strtok(NULL, " \n")) != NULL);
 	

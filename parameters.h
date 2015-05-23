@@ -1,12 +1,12 @@
 #ifndef PARAMETERS_H
 #define PARAMETERS_H
 
-//#include <jansson.h>
 #include <stdarg.h>
+#include <stdbool.h>
 
 /***** General Parameter Declarations *****/
 
-typedef enum PARAM_VALUE_TYPE {PARAM_VALUE_ERROR, PARAM_VALUE_STRING, PARAM_VALUE_INT, PARAM_VALUE_REAL, PARAM_VALUE_BOOL, PARAM_VALUE_LIST, PARAM_VALUE_TYPECOUNT} PARAM_VALUE_TYPE;
+typedef enum PARAM_VALUE_TYPE {PARAM_VALUE_ERROR, PARAM_VALUE_STRING, PARAM_VALUE_INT,  PARAM_VALUE_REAL, PARAM_VALUE_BOOL, PARAM_VALUE_LIST, PARAM_VALUE_TYPECOUNT} PARAM_VALUE_TYPE;
 
 
 /***** Parameter Object Declarations *****/
@@ -62,11 +62,21 @@ param_t *param_list_get_param(const param_list_p *position);
 
 param_list_t *param_list_copy(const param_list_t *list);
 
-void *param_list_get_value(param_list_t *list, const char *key);
+PARAM_VALUE_TYPE param_get_value_type(param_list_t *list, const char *key);
+
+const void *param_list_get_value(const param_list_t *list, const char *key);
+
+const char *param_list_get_string(const param_list_t *list, const char *key);
+
+long long param_list_get_int(const param_list_t *list, const char *key);
+
+double param_list_get_real(const param_list_t *list, const char *key);
+
+bool param_list_get_bool(const param_list_t *list, const char *key);
+
+const param_list_t *param_list_get_list(const param_list_t *list, const char *key);
 
 int param_list_set_value(param_list_t *list, const char *key, PARAM_VALUE_TYPE type, void *data, size_t size, void (*dtor)(void *self));
-
-PARAM_VALUE_TYPE param_get_value_type(param_list_t *list, const char *key);
 
 
 /***** Parameter List Type Object Declarations *****/
@@ -82,6 +92,8 @@ param_list_type_t *param_list_type_create(const char *name);
 param_list_type_t *param_list_type_incref(param_list_type_t *type);
 
 void param_list_type_decref(param_list_type_t *type);
+
+const char *param_list_type_name(const param_list_type_t *type);
 
 size_t param_list_type_size(const param_list_type_t *type);
 
@@ -126,18 +138,34 @@ int param_list_tm_rem_next(param_list_tm_t *tm, param_list_tm_p *position, param
 
 int param_list_tm_del_next(param_list_tm_t *tm, param_list_tm_p *position);
 
-param_list_type_t *param_list_tm_get_type(param_list_tm_p *position);
+param_list_type_t *param_list_tm_get_type(param_list_tm_p *pDeclarationsosition);
 
 int param_list_tm_define_type(param_list_tm_t *tm, const char *name, ... );	// ex.: param_list_tm_define_type(tm, "newtype", "key", VALUE_TYPE, NULL);
 
 param_list_type_t *param_list_tm_search(param_list_tm_t *tm, const char *name);
 
 
-/***** Parameter Data Object Type Declarations *****/
-
-typedef enum PARAM_DATA_FILE_STATUS {PARAM_DATA_FILE_ERROR, PARAM_DATA_FILE_OPEN, PARAM_DATA_FILE_CLOSED} PARAM_DATA_FILE_STATUS;
+/***** Generic Parameter Data Object Type Declarations *****/
 
 typedef struct param_data_t param_data_t;
+
+param_data_t *param_data_incref(param_data_t *data);
+
+void param_data_decref(param_data_t *data);
+
+param_list_t *param_data_build_list_for_type(param_data_t *data, const char *typename);
+
+
+/***** Parameter JSON Data Object Declarations *****/
+
+param_data_t *param_data_json_create(param_list_tm_t *tm, FILE *stream);
+
+
+
+
+
+
+
 
 
 
