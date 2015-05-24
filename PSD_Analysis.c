@@ -1,10 +1,13 @@
 #define _GNU_SOURCE
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "PSD_Analysis.h"
+
+#include "data_abstract.h"
 #include "pulse.h"
 
 point_t *csv_line_to_point(const csv_file_line_t *line) {
@@ -236,6 +239,368 @@ point_list_t *read_hex_to_point_list(FILE* hexdata, struct psd_datarange_t range
 	
 	return list;
 }
+
+struct psd_datarange_t psd_datarange_json_build_via_param_list(param_list_tm_t *tm, fm_manager_t *fm, const char *path, param_list_t **list) {
+	
+	// Check that tm, fm, & path are not NULL
+	if (tm == NULL || fm == NULL || path == NULL) {
+		return (struct psd_datarange_t) {NAN, NAN, NAN, NAN, -1, 0};
+	}
+	
+	// Create the file reference
+	fm_fileref_t *file = fm_manager_create_fileref_active(fm, path, FM_FILE_READ);
+	
+	// Define a parameter list type via the type manager
+	param_list_tm_define_type(tm, "DataRange", "Extended Range?", PARAM_VALUE_BOOL, "WPOS", PARAM_VALUE_INT, "XOR", PARAM_VALUE_REAL, "XINC", PARAM_VALUE_REAL, "YOR", PARAM_VALUE_REAL, "YINC", PARAM_VALUE_REAL, NULL);
+	
+	// Build a parameter list from the data range file using the defined parameter type
+	param_list_t *newlist = param_json_build_list_for_type(tm, "DataRange", fm_fileref_stream(file));
+	
+	// Build a psd_datarange_t struct from the parameter list
+	struct psd_datarange_t range;
+	range.xor = param_list_get_real(newlist, "XOR");
+	range.xinc = param_list_get_real(newlist, "XINC");
+	range.yor = param_list_get_real(newlist, "YOR");
+	range.yinc = param_list_get_real(newlist, "YINC");
+	range.ext_range = param_list_get_bool(newlist, "Extended Range?");
+	range.wpos = param_list_get_int(newlist, "WPOS", NULL);
+	
+	// If list is not NULL, update it to point to newlist, otherwise destroy newlist
+	if (list) {
+		*list = newlist;
+	} else {
+		param_list_decref(newlist);
+	}
+	
+	return range;
+}
+
+
+/***** Pulse Filter Type Object Declarations *****/
+
+struct psd_filter_type_t {
+	char *name;
+	int (*filter)(psd_filter_call_t *self, param_list_t *params);
+	int (*validate)(param_list_t *params);
+	size_t ref_count;
+};
+
+static void psd_filter_type_dtor(void *self_) {
+	
+	psd_filter_type_t *self = (psd_filter_type_t *) self_;
+	if (self != NULL) {
+		free(self->name);
+		free(self);
+	}
+}
+
+
+/***** Pulse Filter Type List Object Declarations *****/
+
+struct psd_filter_type_list_t {
+	llist_t *types;
+	size_t ref_count;
+};
+
+psd_filter_type_list_t *psd_filter_type_list_create() {
+	
+	// Allocate storage for the new type list object
+	psd_filter_type_list_t *list = malloc(sizeof(psd_filter_type_list_t));
+	if (list == NULL) {
+		return NULL;
+	}
+	
+	// Initialize default members
+	list->ref_count = 1;
+	
+	// Create and llist_t object for calls, if unsuccesful destroy list and return NULL
+	if ((list->types = llist_create(psd_filter_type_dtor)) == NULL) {
+		free(list);
+		return NULL;
+	}
+	
+	return list;
+}
+
+psd_filter_type_list_t *psd_filter_type_list_incref(psd_filter_type_list_t *list) {
+	
+	// Check that list is not NULL
+	if (list == NULL) {
+		return NULL;
+	}
+	
+	// Increment the ref_count and return list
+	list->ref_count++;
+	return list;
+}
+
+void psd_filter_type_list_decref(psd_filter_type_list_t *list) {
+	
+	// Check that list is not NULL
+	if (list == NULL) {
+		return;
+	}
+	
+	// Decrement the ref_count and free the list if ref_count == 0
+	if (--list->ref_count == 0) {
+		llist_decref(list->types);
+		free(list);
+	}
+}
+
+size_t psd_filter_type_list_size(psd_filter_type_list_t *list) {
+	return llist_size(list->types);
+}
+
+psd_filter_type_list_p *psd_filter_type_list_first(psd_filter_type_list_t *list) {
+	return (psd_filter_type_list_p *) llist_head(list->types);
+}
+
+psd_filter_type_list_p *psd_filter_type_list_next(psd_filter_type_list_p *position) {
+	return (psd_filter_type_list_p *) llist_next((llist_element_t *) position);
+}
+
+psd_filter_type_list_p *psd_filter_type_list_last(psd_filter_type_list_t *list) {
+	return (psd_filter_type_list_p *) llist_tail(list->types);
+}
+
+int psd_filter_type_list_ins_next(psd_filter_type_list_t *list, psd_filter_type_list_p *position, psd_filter_type_t *type) {
+	llist_element_t *element = (llist_element_t *) position;
+	return llist_ins_next(list->types, element, type);
+}
+
+int psd_filter_type_list_rem_next(psd_filter_type_list_t *list, psd_filter_type_list_p *position, psd_filter_type_t **type) {
+	llist_element_t *element = (llist_element_t *) position;
+	return llist_rem_next(list->types, element, (void **) type);
+}
+
+int psd_filter_type_list_del_next(psd_filter_type_list_t *list, psd_filter_type_list_p *position) {
+	llist_element_t *element = (llist_element_t *) position;
+	return llist_del_next(list->types, element);
+}
+
+psd_filter_type_t *psd_filter_type_list_get_type(psd_filter_type_list_p *position) {
+	llist_element_t *element = (llist_element_t *) position;
+	return (psd_filter_type_t *) llist_data(element);
+}
+
+
+/***** Pulse Filter Call Handler Definitions *****/
+
+struct psd_filter_call_t {
+	char *name;
+	psd_filter_type_t *type;
+	param_list_t *params;
+	size_t ref_count;
+};
+
+static void psd_filter_call_dtor(void *self_) {
+	
+	psd_filter_call_t *self = (psd_filter_call_t *) self_;
+	if (self != NULL) {
+		free(self->name);
+		param_list_decref(self->params);
+		free(self);
+	}
+}
+
+psd_filter_call_t *psd_filter_call_create(psd_filter_type_t *type, param_list_t *params) {
+	
+	// Check that type is not NULL
+	if (type == NULL) {
+		return NULL;
+	}
+	
+	// Allocate storage for the new call object
+	psd_filter_call_t *call = malloc(sizeof(psd_filter_call_t));
+	
+	// Initialize default members
+	call->type = type;
+	call->params = params;
+	call->ref_count = 1;
+	
+	// Allocate storage for name & copy the string
+	if (asprintf(&call->name, "%s", type->name) == -1) {
+		psd_filter_call_dtor(call);
+		return NULL;
+	}
+	
+	return call;
+}
+
+psd_filter_call_t *psd_filter_call_incref(psd_filter_call_t *call) {
+	
+	// Check that call is not NULL
+	if (call == NULL) {
+		return NULL;
+	}
+	
+	// Increment the ref_count and return call
+	call->ref_count++;
+	return call;
+}
+
+void psd_filter_call_decref(psd_filter_call_t *call) {
+	
+	// Check that call is not NULL
+	if (call == NULL) {
+		return;
+	}
+	
+	// Decrement the ref_count and call the destructor if ref_count == 0;
+	if (--call->ref_count == 0) {
+		psd_filter_call_dtor(call);
+	}	
+}
+
+const char *psd_filter_call_name(const psd_filter_call_t *call) {
+	return call->name;
+}
+
+psd_filter_call_t *psd_filter_call_copy(const psd_filter_call_t *call) {
+	
+	// Check that call is not NULL
+	if (call == NULL) {
+		return NULL;
+	}
+	
+	// Create a copy of the parameter list inside call
+	param_list_t *params = param_list_copy(call->params);
+	if (params == NULL) {
+		return NULL;
+	}
+	
+	// Create the new call object
+	psd_filter_call_t *copy = psd_filter_call_create(call->type, params);
+	if (copy == NULL) {
+		param_list_decref(params);
+		return NULL;
+	}
+	
+	return copy;
+}
+
+
+/***** Pulse Filter Call List Object Definitions *****/
+
+struct psd_filter_call_list_t {
+	llist_t *calls;
+	size_t ref_count;
+};
+
+psd_filter_call_list_t *psd_filter_call_list_create() {
+	
+	// Allocate storage for the new call list object
+	psd_filter_call_list_t *list = malloc(sizeof(psd_filter_call_list_t));
+	if (list == NULL) {
+		return NULL;
+	}
+	
+	// Initialize default members
+	list->ref_count = 1;
+	
+	// Create an llist_t object for calls, if unsuccessful destroy list and return NULL
+	if ((list->calls = llist_create(psd_filter_call_dtor)) == NULL) {
+		free(list);
+		return NULL;
+	}
+	
+	return list;
+}
+
+psd_filter_call_list_t *psd_filter_call_list_incref(psd_filter_call_list_t *list) {
+	
+	// Check that list is not NULL
+	if (list == NULL) {
+		return NULL;
+	}
+	
+	// Increment the ref_count and return list
+	list->ref_count++;
+	return list;
+}
+
+void psd_filter_call_list_decref(psd_filter_call_list_t *list) {
+	
+	// Check that list is not NULL
+	if (list == NULL) {
+		return;
+	}
+	
+	// Decrement the ref_count and free the list if ref_count == 0
+	if (--list->ref_count == 0) {
+		llist_decref(list->calls);
+		free(list);
+	}
+}
+
+size_t psd_filter_call_list_size(const psd_filter_call_list_t *list) {
+	return llist_size(list->calls);
+}
+
+psd_filter_call_list_p *psd_filter_call_list_first(const psd_filter_call_list_t *list) {
+	return (psd_filter_call_list_p *) llist_head(list->calls);
+}
+
+psd_filter_call_list_p *psd_filter_call_list_next(const psd_filter_call_list_p *position) {
+	return (psd_filter_call_list_p *) llist_next((llist_element_t *) position);
+}
+
+psd_filter_call_list_p *psd_filter_call_list_last(const psd_filter_call_list_t *list) {
+	return (psd_filter_call_list_p *) llist_tail(list->calls);
+}
+
+int psd_filter_call_list_ins_next(psd_filter_call_list_t *list, psd_filter_call_list_p *position, psd_filter_call_t *call) {
+	llist_element_t *element = (llist_element_t *) position;
+	return llist_ins_next(list->calls, element, call);
+}
+
+int psd_filter_call_list_rem_next(psd_filter_call_list_t *list, psd_filter_call_list_p *position, psd_filter_call_t **call) {
+	llist_element_t *element = (llist_element_t *) position;
+	return llist_rem_next(list->calls, element, (void **) call);
+}
+
+int psd_filter_call_list_del_next(psd_filter_call_list_t *list, psd_filter_call_list_p *position) {
+	llist_element_t *element = (llist_element_t *) position;
+	return llist_del_next(list->calls, element);
+}
+
+psd_filter_call_t *psd_filter_call_list_get_call(const psd_filter_call_list_p *position) {
+	llist_element_t *element = (llist_element_t *) position;
+	return (psd_filter_call_t *) llist_data(element);
+}
+
+psd_filter_call_list_t *psd_filter_call_list_copy(const psd_filter_call_list_t *list) {
+	
+	// Check that list is not NULL
+	if (list == NULL) {
+		return NULL;
+	}
+	
+	// Allocate the new call list object
+	psd_filter_call_list_t *newlist = psd_filter_call_list_create();
+	if (newlist == NULL) {
+		return NULL;
+	}
+	
+	// Steo through list and copy each call to newlist
+	psd_filter_call_list_p *position = psd_filter_call_list_first(list);
+	do {
+		psd_filter_call_t *copy = psd_filter_call_copy(psd_filter_call_list_get_call(position));
+		psd_filter_call_list_ins_next(newlist, psd_filter_call_list_last(newlist), copy);
+		
+	} while ((position = psd_filter_call_list_next(position)));
+	
+	return newlist;
+}
+
+
+/***** Pulse Filter Type Manager Object Definitions *****/
+
+struct psd_filter_manager_t {
+	psd_filter_type_list_t types;
+	size_t ref_count;
+};
 
 
 

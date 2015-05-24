@@ -50,40 +50,24 @@ int main(int argc, char **argv) {
 		free(datapath);
 	}
 	
-	// Build the path for the data range json text file & create an active file reference
+	// Build the path for the data range json text file & 
 	char *datarange_filename = "DataRange.txt";
 	char *datarange_path;
 	asprintf(&datarange_path, "%s/%s", datafolder, datarange_filename);
 	printf("Data range file path is: %s\n", datarange_path);
-	fm_fileref_t *datarange_file = fm_manager_create_fileref_active(filemanager, datarange_path, FM_FILE_READ);
+	
+	// Create a range structure from the json file
+	param_list_t *datarange_param;
+	struct psd_datarange_t range = psd_datarange_json_build_via_param_list(param_tm, filemanager, datarange_path, &datarange_param);
 	free(datarange_path);
-	
-	// Define a parameter list type to hold the data range data
-	param_list_tm_define_type(param_tm, "DataRange", "Extended Range?", PARAM_VALUE_BOOL, "WPOS", PARAM_VALUE_INT, "XOR", PARAM_VALUE_REAL, "XINC", PARAM_VALUE_REAL, "YOR", PARAM_VALUE_REAL, "YINC", PARAM_VALUE_REAL, NULL);
-	printf("Number of defined parameter types is: %zu\n", param_list_tm_size(param_tm));
-	
-	// Build a parameter list from the data range file using the defined parameter type
-	param_data_t *datarange_resource = param_data_json_create(param_tm, fm_fileref_stream(datarange_file));
-	param_list_t *datarange_param = param_data_build_list_for_type(datarange_resource, "DataRange");
-	param_data_decref(datarange_resource);
-	
-	// Build a psd_datarange_t struct from the parameter list
-	
-	struct psd_datarange_t range; //= {-5.76E-9, 2E-11, 0.402, 0.00536, true, 402};
-	
-	range.xor = param_list_get_real(datarange_param, "XOR");
-	range.xinc = param_list_get_real(datarange_param, "XINC");
-	range.yor = param_list_get_real(datarange_param, "YOR");
-	range.yinc = param_list_get_real(datarange_param, "YINC");
-	range.ext_range = param_list_get_bool(datarange_param, "Extended Range?");
-	range.wpos = param_list_get_int(datarange_param, "WPOS");
+	param_list_decref(datarange_param);
 	
 	// Convert the first file in the reference list to a point list
 	fm_fileref_t *first = fm_reflist_get_fileref(fm_reflist_first(fileref_list));
 	point_list_t *data1 = read_hex_to_point_list(fm_fileref_stream(first), range);
 	printf("Size of new point list is: %zu\n", point_list_size(data1));
 	
-
+	
 	// Plot the point list
 	point_list_plot_t *plot = point_list_plot_create(data1);
 	point_list_plot_refresh(plot);

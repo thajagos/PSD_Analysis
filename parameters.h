@@ -60,23 +60,27 @@ int param_list_del_next(param_list_t *list, param_list_p *position);
 
 param_t *param_list_get_param(const param_list_p *position);
 
-param_list_t *param_list_copy(const param_list_t *list);
+param_t *param_list_get_param_for_key(const param_list_t *list, const char *key);
 
-PARAM_VALUE_TYPE param_get_value_type(param_list_t *list, const char *key);
+PARAM_VALUE_TYPE param_get_value_type(const param_list_t *list, const char *key);
 
 const void *param_list_get_value(const param_list_t *list, const char *key);
 
 const char *param_list_get_string(const param_list_t *list, const char *key);
 
-long long param_list_get_int(const param_list_t *list, const char *key);
+long long param_list_get_int(const param_list_t *list, const char *key, int *err);
 
 double param_list_get_real(const param_list_t *list, const char *key);
 
 bool param_list_get_bool(const param_list_t *list, const char *key);
 
-const param_list_t *param_list_get_list(const param_list_t *list, const char *key);
+param_list_t *param_list_get_list(const param_list_t *list, const char *key);
 
 int param_list_set_value(param_list_t *list, const char *key, PARAM_VALUE_TYPE type, void *data, size_t size, void (*dtor)(void *self));
+
+param_list_t *param_list_copy(const param_list_t *list);
+
+int param_list_print_values(const param_list_t *list, FILE *stream);
 
 
 /***** Parameter List Type Object Declarations *****/
@@ -159,6 +163,8 @@ param_list_t *param_data_build_list_for_type(param_data_t *data, const char *typ
 /***** Parameter JSON Data Object Declarations *****/
 
 param_data_t *param_data_json_create(param_list_tm_t *tm, FILE *stream);
+
+param_list_t *param_json_build_list_for_type(param_list_tm_t *tm, char *typename, FILE *stream);
 
 
 

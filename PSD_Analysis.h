@@ -1,10 +1,13 @@
 #ifndef PSD_ANALYSIS_H
 #define PSD_ANALYSIS_H
 
+#include <stdarg.h>
 #include <stdbool.h>
 
 #include "csv_file.h"
 #include "data_real.h"
+#include "filemanager.h"
+#include "parameters.h"
 
 struct psd_datarange_t {
 	double xor;
@@ -26,5 +29,95 @@ point_list_t *load_csv_to_point_list(const char *path, const char *delimiter);
 point_list_t *load_badpulse_csv_to_point_list(const char *path, const char *delimiter);
 
 point_list_t *read_hex_to_point_list(FILE* hexdata, struct psd_datarange_t range);
+
+struct psd_datarange_t psd_datarange_json_build_via_param_list(param_list_tm_t *tm, fm_manager_t *fm, const char *path, param_list_t **list);
+
+
+/***** Pulse Filter Type Object Declarations *****/
+
+typedef struct psd_filter_type_t psd_filter_type_t;
+
+/***** Pulse Filter Type List Object Declarations *****/
+
+typedef struct psd_filter_type_list_t psd_filter_type_list_t;
+
+typedef struct psd_filter_type_list_p psd_filter_type_list_p;
+
+psd_filter_type_list_t *psd_filter_type_list_create();
+
+psd_filter_type_list_t *psd_filter_type_list_incref(psd_filter_type_list_t *list);
+
+void psd_filter_type_list_decref(psd_filter_type_list_t *list);
+
+size_t psd_filter_type_list_size(psd_filter_type_list_t *list);
+
+psd_filter_type_list_p *psd_filter_type_list_first(psd_filter_type_list_t *list);
+
+psd_filter_type_list_p *psd_filter_type_list_next(psd_filter_type_list_p *position);
+
+psd_filter_type_list_p *psd_filter_type_list_last(psd_filter_type_list_t *list);
+
+int psd_filter_type_list_ins_next(psd_filter_type_list_t *list, psd_filter_type_list_p *position, psd_filter_type_t *type);
+
+int psd_filter_type_list_rem_next(psd_filter_type_list_t *list, psd_filter_type_list_p *position, psd_filter_type_t **type);
+
+int psd_filter_type_list_del_next(psd_filter_type_list_t *list, psd_filter_type_list_p *position);
+
+psd_filter_type_t *psd_filter_type_list_get_type(psd_filter_type_list_p *position);
+
+
+
+
+/***** Pulse Filter Call Object Declarations *****/
+
+typedef struct psd_filter_call_t psd_filter_call_t;
+
+psd_filter_call_t *psd_filter_call_create(psd_filter_type_t *type, param_list_t *params);
+
+psd_filter_call_t *psd_filter_call_incref(psd_filter_call_t *call);
+
+void psd_filter_call_decref(psd_filter_call_t *call);
+
+const char *psd_filter_call_name(const psd_filter_call_t *call);
+
+psd_filter_call_t *psd_filter_call_copy(const psd_filter_call_t *call);
+
+
+/***** Pulse Filter Call List Object Declarations *****/
+
+typedef struct psd_filter_call_list_t psd_filter_call_list_t;
+
+typedef struct psd_filter_call_list_p psd_filter_call_list_p;
+
+psd_filter_call_list_t *psd_filter_call_list_create();
+
+psd_filter_call_list_t *psd_filter_call_list_incref(psd_filter_call_list_t *list);
+
+void psd_filter_call_list_decref(psd_filter_call_list_t *list);
+
+size_t psd_filter_call_list_size(const psd_filter_call_list_t *list);
+
+psd_filter_call_list_p *psd_filter_call_list_first(const psd_filter_call_list_t *list);
+
+psd_filter_call_list_p *psd_filter_call_list_next(const psd_filter_call_list_p *position);
+
+psd_filter_call_list_p *psd_filter_call_list_last(const psd_filter_call_list_t *list);
+
+int psd_filter_call_list_ins_next(psd_filter_call_list_t *list, psd_filter_call_list_p *position, psd_filter_call_t *call);
+
+int psd_filter_call_list_rem_next(psd_filter_call_list_t *list, psd_filter_call_list_p *position, psd_filter_call_t **call);
+
+int psd_filter_call_list_del_next(psd_filter_call_list_t *list, psd_filter_call_list_p *position);
+
+psd_filter_call_t *psd_filter_call_list_get_call(const psd_filter_call_list_p *position);
+
+psd_filter_call_list_t *psd_filter_call_list_copy(const psd_filter_call_list_t *list);
+
+
+/***** Pulse Filter Type Manager Object Declarations *****/
+
+typedef struct psd_filter_manager_t psd_filter_manager_t;
+
+
 
 #endif
