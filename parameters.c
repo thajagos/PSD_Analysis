@@ -317,7 +317,7 @@ param_t *param_list_get_param_for_key(const param_list_t *list, const char *key)
 	return search;
 }
 
-PARAM_VALUE_TYPE param_get_value_type(const param_list_t *list, const char *key) {
+PARAM_VALUE_TYPE param_list_get_value_type(const param_list_t *list, const char *key) {
 	
 	// Check that NULL was not passed for list or key
 	if (list == NULL || key == NULL) {
@@ -340,7 +340,7 @@ PARAM_VALUE_TYPE param_get_value_type(const param_list_t *list, const char *key)
 	return search;
 }
 
-const void *param_list_get_value(const param_list_t *list, const char *key) {
+void *param_list_get_value(const param_list_t *list, const char *key) {
 	
 	// Check that NULL was not passed for list or key
 	if (list == NULL || key == NULL) {
@@ -356,7 +356,7 @@ const void *param_list_get_value(const param_list_t *list, const char *key) {
 	return param_get_value(search);
 }
 
-const char *param_list_get_string(const param_list_t *list, const char *key) {
+char *param_list_get_string(const param_list_t *list, const char *key) {
 	
 	// Check that NULL was not passed for list or key
 	if (list == NULL || key == NULL) {
@@ -520,33 +520,44 @@ static int param_list_print_values_recursive(const param_list_t *list, FILE *str
 		
 		// If current->type is PARAM_VALUE_LIST, call the recursive function for its child, otherwise print the value stored in it
 		switch (current->type) {
-			case PARAM_VALUE_STRING:
+			case PARAM_VALUE_STRING: {
 				fprintf(stream, "%s\n", (char *) current->data);
 				break;
-				
-			case PARAM_VALUE_INT:
+			}
+			
+			case PARAM_VALUE_INT: {
 				fprintf(stream, "%lld\n", *(long long *) current->data);
 				break;
-				
-			case PARAM_VALUE_REAL:
+			}
+			
+			case PARAM_VALUE_REAL: {
 				fprintf(stream, "%.10e\n", *(double *) current->data);
 				break;
-				
-			case PARAM_VALUE_BOOL:
+			}
+			
+			case PARAM_VALUE_BOOL: {
 				fprintf(stream, "%s\n", current->data ? "true" : "false");
 				break;
-				
-			case PARAM_VALUE_LIST:
+			}
+			
+			case PARAM_VALUE_LIST: {
 				fprintf(stream, "\n");
 				char *newpadding;
 				asprintf(&newpadding, "  %s", padding);
 				param_list_print_values_recursive((param_list_t *) current->data, stream, newpadding);
 				free(newpadding);
 				break;
-				
-			default:
+			}
+			
+			case PARAM_VALUE_POINTER: {
+				fprintf(stream, "%p\n", * (void **) current->data);
+				break;
+			}
+			
+			default: {
 				fprintf(stream, "Error: Invalid PARAM_VALUE_TYPE!\n");
 				return -1;
+			}
 		}
 		
 	} while ((position = param_list_next(position)));
@@ -903,7 +914,6 @@ param_list_type_t *param_list_tm_search(param_list_tm_t *tm, const char *name) {
 /***** Generic Parameter Data Object Type Definitions *****/
 
 struct param_data_t {
-	param_list_tm_t *tm;
 	void (*dtor)(param_data_t *self);
 	void *resource;
 	param_list_t *(*build_list_for_type)(param_data_t *self, param_list_type_t *type);
@@ -936,16 +946,10 @@ void param_data_decref(param_data_t *data) {
 	}
 }
 
-param_list_t *param_data_build_list_for_type(param_data_t *data, const char *typename) {
+param_list_t *param_data_build_list_for_type(param_data_t *data, param_list_type_t *type) {
 	
-	// Check that data & typename are not NULL
-	if (data == NULL || typename == NULL) {
-		return NULL;
-	}
-	
-	// Retrieve the type definintion from the type manager
-	param_list_type_t *type = param_list_tm_search(data->tm, typename);
-	if (type == NULL) {
+	// Check that data & type are not NULL
+	if (data == NULL || type == NULL) {
 		return NULL;
 	}
 	
@@ -992,7 +996,8 @@ static param_list_t *param_data_json_build_list_for_type_recursive(json_t *data,
 		
 		switch (test_type = json_typeof(search)) {
 
-			case JSON_STRING:
+			case JSON_STRING: {
+				
 				if (valuetype != PARAM_VALUE_STRING) {
 					typematch = -1;
 					break;
@@ -1000,8 +1005,10 @@ static param_list_t *param_data_json_build_list_for_type_recursive(json_t *data,
 				const char *string = json_string_value(search);
 				parameter = param_create(key, valuetype, (void *) string, strlen(string) + 1, free);
 				break;
+			}
 			
-			case JSON_INTEGER:
+			case JSON_INTEGER: {
+				
 				if (valuetype == PARAM_VALUE_INT) {
 					json_int_t intval = json_integer_value(search);
 					parameter = param_create(key, valuetype, (void *) &intval, sizeof(json_int_t), free);
@@ -1014,8 +1021,10 @@ static param_list_t *param_data_json_build_list_for_type_recursive(json_t *data,
 					break;
 				}
 				break;
+			}
+			
+			case JSON_REAL: {
 				
-			case JSON_REAL:
 				if (valuetype != PARAM_VALUE_REAL) {
 					typematch = -1;
 					break;
@@ -1023,8 +1032,10 @@ static param_list_t *param_data_json_build_list_for_type_recursive(json_t *data,
 				double real = json_real_value(search);
 				parameter = param_create(key, valuetype, (void *) &real, sizeof(double), free);
 				break;
+			}
+			
+			case JSON_TRUE: case JSON_FALSE: {
 				
-			case JSON_TRUE: case JSON_FALSE:
 				if (valuetype != PARAM_VALUE_BOOL) {
 					typematch = -1;
 					break;
@@ -1033,9 +1044,11 @@ static param_list_t *param_data_json_build_list_for_type_recursive(json_t *data,
 				test_type == JSON_TRUE ? (boolval = true) : (boolval = false);
 				parameter = param_create(key, valuetype, (void *) &boolval, sizeof(bool), free);
 				break;
+			}
+			
+			case JSON_OBJECT: {
 				
-			case JSON_OBJECT:
-				if (valuetype != PARAM_VALUE_LIST ) {
+				if (valuetype != PARAM_VALUE_LIST) {
 					typematch = -1;
 					break;
 				}
@@ -1047,9 +1060,22 @@ static param_list_t *param_data_json_build_list_for_type_recursive(json_t *data,
 				}
 				parameter = param_create(key, valuetype, (void *) child, sizeof(param_list_t *), param_list_child_list_dtor);
 				break;
+			}
 			
-			default:
+			case JSON_NULL: {
+				
+				if (valuetype != PARAM_VALUE_POINTER) {
+					typematch = -1;
+					break;
+				}
+				void *null = NULL;
+				parameter = param_create(key, valuetype, &null, sizeof(void *), free);
+				break;
+			}
+			
+			default: {
 				typematch = -1;
+			}
 		}
 		
 		// Check if any error occured during the type matching
@@ -1062,6 +1088,7 @@ static param_list_t *param_data_json_build_list_for_type_recursive(json_t *data,
 		// Insert the parameter at the end of newlist
 		if (param_list_ins_next(newlist, param_list_last(newlist), parameter) == -1) {
 			result = -1;
+			param_decref(parameter);
 			break;
 		}
 		
@@ -1084,10 +1111,10 @@ static param_list_t *param_data_json_build_list_for_type(param_data_t *self, par
 	return param_data_json_build_list_for_type_recursive(json, type);
 }
 
-param_data_t *param_data_json_create(param_list_tm_t *tm, FILE *stream) {
+param_data_t *param_data_json_create(FILE *stream) {
 	
-	// Check that NULL was not passed for tm or stream
-	if (tm == NULL || stream == NULL) {
+	// Check that NULL was not passed for stream
+	if (stream == NULL) {
 		return NULL;
 	}
 	
@@ -1098,7 +1125,6 @@ param_data_t *param_data_json_create(param_list_tm_t *tm, FILE *stream) {
 	}
 	
 	// Initialize default members
-	data->tm = tm;
 	data->dtor = param_data_json_dtor;
 	data->build_list_for_type = param_data_json_build_list_for_type;
 	data->ref_count = 1;
@@ -1112,34 +1138,244 @@ param_data_t *param_data_json_create(param_list_tm_t *tm, FILE *stream) {
 	return data;
 }
 
-param_list_t *param_json_build_list_for_type(param_list_tm_t *tm, char *typename, FILE *stream) {
+param_list_t *param_json_build_list_for_type(param_list_tm_t *tm, const char *typename, FILE *stream) {
 	
 	// Check that tm, typename, and stream are not NULL
 	if (tm == NULL || typename == NULL || stream == NULL) {
 		return NULL;
 	}
 	
+	// Retrieve the type definintion from the type manager
+	param_list_type_t *type = param_list_tm_search(tm, typename);
+	if (type == NULL) {
+		return NULL;
+	}
+	
 	// Load the json data
-	param_data_t *data = param_data_json_create(tm, stream);
+	param_data_t *data = param_data_json_create(stream);
 	if (data == NULL) {
 		return NULL;
 	}
 	
 	// Build the parameter list
-	param_list_t *list = param_data_build_list_for_type(data, typename);
+	param_list_t *list = param_data_build_list_for_type(data, type);
 	
 	// Cleanup the data resource
 	param_data_decref(data);
 	
-	// Check the value of list before returning
-	if (list == NULL) {
-		return NULL;
-	} else {
-		return list;
-	}
+	return list;
 }
 
+static param_list_t *param_json_build_list_no_type_recursive(json_t *data, const char *name) {
+	
+	// Create an empty parameter list object
+	param_list_t *newlist = param_list_create(name);
+	if (newlist == NULL) {
+		return NULL;
+	}
+	
+	// Process differently depending on whether data is a JSON object or a JSON array 
+	json_type root_type = json_typeof(data);
+	if (root_type == JSON_OBJECT) {
+		
+		const char *key;
+		json_t *value;
+		json_object_foreach(data, key, value) {
+			
+			// Get the type of value & create a new parameter
+			json_type type;
+			param_t *parameter = NULL;
+			int result = 0;
+			
+			switch (type = json_typeof(value)) {
+				
+				case JSON_OBJECT: case JSON_ARRAY: {
+					
+					param_list_t *child;
+					if ((child = param_json_build_list_no_type_recursive(value, key)) == NULL) {
+						result = -1;
+						break;
+					}
+					parameter = param_create(key, PARAM_VALUE_LIST, (void *) child, sizeof(param_list_t *), param_list_child_list_dtor);
+					break;
+				}
+					
+				case JSON_STRING: {
+					
+					const char *string = json_string_value(value);
+					parameter = param_create(key, PARAM_VALUE_STRING, (void *) string, strlen(string) + 1, free);
+					break;
+				}
+				
+				case JSON_INTEGER: {
+					
+					json_int_t intval = json_integer_value(value);
+					parameter = param_create(key, PARAM_VALUE_INT, (void *) &intval, sizeof(json_int_t), free);
+					break;
+				}
+				
+				case JSON_REAL: {
+					
+					double real = json_real_value(value);
+					parameter = param_create(key, PARAM_VALUE_REAL, (void *) &real, sizeof(double), free);
+					break;
+				}
+				
+				case JSON_TRUE: case JSON_FALSE: {
+					
+					bool boolval;
+					type == JSON_TRUE ? (boolval = true) : (boolval = false);
+					parameter = param_create(key, PARAM_VALUE_BOOL, (void *) &boolval, sizeof(bool), free);
+					break;
+				}
+				
+				case JSON_NULL: {
+					
+					void *null = NULL;
+					parameter = param_create(key, PARAM_VALUE_POINTER, &null, sizeof(void *), free);
+					break;
+				}
+				
+				default: {
+					result = -1;
+				}
+			}
+			
+			// Check if any error occured
+			if (result == -1) {
+				param_decref(parameter);
+				param_list_decref(newlist);
+				return NULL;
+			}
+			
+			// Insert the parameter at the end of newlist
+			if (param_list_ins_next(newlist, param_list_last(newlist), parameter) == -1) {
+				param_decref(parameter);
+				param_list_decref(newlist);
+				return NULL;
+			}
+		}
+		
+	} else if (root_type == JSON_ARRAY) {
+		
+		size_t index;
+		json_t *value;
+		
+		json_array_foreach(data, index, value) {
+			
+			// Create a key for the current iteration
+			char *key;
+			if (asprintf(&key, "%zu", index) == -1) {
+				param_list_decref(newlist);
+				return NULL;
+			}
+			
+			// Get the type of value & create a new parameter
+			json_type type;
+			param_t *parameter = NULL;
+			int result = 0;
+			
+			switch (type = json_typeof(value)) {
+				
+				case JSON_OBJECT: case JSON_ARRAY: {
+					
+					param_list_t *child;
+					if ((child = param_json_build_list_no_type_recursive(value, key)) == NULL) {
+						result = -1;
+						break;
+					}
+					parameter = param_create(key, PARAM_VALUE_LIST, (void *) child, sizeof(param_list_t *), param_list_child_list_dtor);
+					break;
+				}
+					
+				case JSON_STRING: {
+					
+					const char *string = json_string_value(value);
+					parameter = param_create(key, PARAM_VALUE_STRING, (void *) string, strlen(string) + 1, free);
+					break;
+				}
+				
+				case JSON_INTEGER: {
+					
+					json_int_t intval = json_integer_value(value);
+					parameter = param_create(key, PARAM_VALUE_INT, (void *) &intval, sizeof(json_int_t), free);
+					break;
+				}
+				
+				case JSON_REAL: {
+					
+					double real = json_real_value(value);
+					parameter = param_create(key, PARAM_VALUE_REAL, (void *) &real, sizeof(double), free);
+					break;
+				}
+				
+				case JSON_TRUE: case JSON_FALSE: {
+					
+					bool boolval;
+					type == JSON_TRUE ? (boolval = true) : (boolval = false);
+					parameter = param_create(key, PARAM_VALUE_BOOL, (void *) &boolval, sizeof(bool), free);
+					break;
+				}
+				
+				case JSON_NULL: {
+					
+					void *null = NULL;
+					parameter = param_create(key, PARAM_VALUE_POINTER, &null, sizeof(void *), free);
+					break;
+				}
+				
+				
+				default: {
+					result = -1;
+				}
+			}
+			
+			// Check if any error occured
+			if (result == -1) {
+				param_decref(parameter);
+				param_list_decref(newlist);
+				return NULL;
+			}
+			
+			// Insert the parameter at the end of newlist
+			if (param_list_ins_next(newlist, param_list_last(newlist), parameter) == -1) {
+				param_decref(parameter);
+				param_list_decref(newlist);
+				return NULL;
+			}
+			
+			// Cleanup
+			free(key);
+		}
+		
+	} else {
+		return NULL;
+	}
+	
+	return newlist;
+}
 
+param_list_t *param_json_build_list_no_type(const char *name, FILE *stream) {
+	
+	// Check that name and stream are not NULL
+	if (name == NULL || stream == NULL) {
+		return NULL;
+	}
+	
+	// Load the json data
+	param_data_t *data = param_data_json_create(stream);
+	if (data == NULL) {
+		return NULL;
+	}
+	
+	// Call the recursive function to build the parameter list
+	param_list_t *list = param_json_build_list_no_type_recursive((json_t *) data->resource, name);
+	
+	// CLeanup the data resource
+	param_data_decref(data);
+	
+	return list;
+}
 
 
 

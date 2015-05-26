@@ -6,7 +6,7 @@
 
 /***** General Parameter Declarations *****/
 
-typedef enum PARAM_VALUE_TYPE {PARAM_VALUE_ERROR, PARAM_VALUE_STRING, PARAM_VALUE_INT,  PARAM_VALUE_REAL, PARAM_VALUE_BOOL, PARAM_VALUE_LIST, PARAM_VALUE_TYPECOUNT} PARAM_VALUE_TYPE;
+typedef enum PARAM_VALUE_TYPE {PARAM_VALUE_ERROR, PARAM_VALUE_STRING, PARAM_VALUE_INT,  PARAM_VALUE_REAL, PARAM_VALUE_BOOL, PARAM_VALUE_LIST, PARAM_VALUE_POINTER, PARAM_VALUE_TYPECOUNT} PARAM_VALUE_TYPE;
 
 
 /***** Parameter Object Declarations *****/
@@ -62,11 +62,11 @@ param_t *param_list_get_param(const param_list_p *position);
 
 param_t *param_list_get_param_for_key(const param_list_t *list, const char *key);
 
-PARAM_VALUE_TYPE param_get_value_type(const param_list_t *list, const char *key);
+PARAM_VALUE_TYPE param_list_get_value_type(const param_list_t *list, const char *key);
 
-const void *param_list_get_value(const param_list_t *list, const char *key);
+void *param_list_get_value(const param_list_t *list, const char *key);
 
-const char *param_list_get_string(const param_list_t *list, const char *key);
+char *param_list_get_string(const param_list_t *list, const char *key);
 
 long long param_list_get_int(const param_list_t *list, const char *key, int *err);
 
@@ -157,14 +157,16 @@ param_data_t *param_data_incref(param_data_t *data);
 
 void param_data_decref(param_data_t *data);
 
-param_list_t *param_data_build_list_for_type(param_data_t *data, const char *typename);
+param_list_t *param_data_build_list_for_type(param_data_t *data, param_list_type_t *type);
 
 
 /***** Parameter JSON Data Object Declarations *****/
 
-param_data_t *param_data_json_create(param_list_tm_t *tm, FILE *stream);
+param_data_t *param_data_json_create(FILE *stream);
 
-param_list_t *param_json_build_list_for_type(param_list_tm_t *tm, char *typename, FILE *stream);
+param_list_t *param_json_build_list_for_type(param_list_tm_t *tm, const char *typename, FILE *stream);
+
+param_list_t *param_json_build_list_no_type(const char *name, FILE *stream);
 
 
 

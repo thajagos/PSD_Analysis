@@ -67,12 +67,26 @@ int main(int argc, char **argv) {
 	point_list_t *data1 = read_hex_to_point_list(fm_fileref_stream(first), range);
 	printf("Size of new point list is: %zu\n", point_list_size(data1));
 	
-	
+	/*
 	// Plot the point list
 	point_list_plot_t *plot = point_list_plot_create(data1);
 	point_list_plot_refresh(plot);
 	point_list_plot_decref(plot);
+	*/
 	
+	// Load and parse a procedure file
+	char *procedure_filename = "procedure_example.txt";
+	char *procedure_path;
+	asprintf(&procedure_path, "%s/%s", cwd, procedure_filename);
+	printf("Procedure path is: %s\n", procedure_path);
+	param_list_t *procedure = param_json_build_list_no_type("Procedure", fm_fileref_stream(fm_manager_create_fileref_active(filemanager, procedure_path, FM_FILE_READ)));
+	if (procedure) {
+		param_list_print_values(procedure, stdout);
+	} else {
+		printf("Error creating procedure parameter list!\n");
+	}
+	free(procedure_path);
+	param_list_decref(procedure);
 	
 	// Cleanup
  	fm_manager_decref(filemanager);

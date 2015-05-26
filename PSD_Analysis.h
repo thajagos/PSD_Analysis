@@ -37,6 +37,16 @@ struct psd_datarange_t psd_datarange_json_build_via_param_list(param_list_tm_t *
 
 typedef struct psd_filter_type_t psd_filter_type_t;
 
+typedef int (*psd_filter_method_f)(param_list_t *params, point_list_t **inputs, point_list_t **output, bool new);
+
+typedef int (*psd_filter_validate_f)(param_list_t *params);
+
+psd_filter_type_t *psd_filter_type_create(const char *name, psd_filter_method_f method, psd_filter_validate_f validate, size_t input_num);
+
+psd_filter_type_t *psd_filter_type_incref(psd_filter_type_t *type);
+
+void psd_filter_type_decref(psd_filter_type_t *type);
+
 /***** Pulse Filter Type List Object Declarations *****/
 
 typedef struct psd_filter_type_list_t psd_filter_type_list_t;
@@ -113,11 +123,21 @@ psd_filter_call_t *psd_filter_call_list_get_call(const psd_filter_call_list_p *p
 
 psd_filter_call_list_t *psd_filter_call_list_copy(const psd_filter_call_list_t *list);
 
+point_list_p *psd_filter_call_list_exec(psd_filter_call_list_t *list);
+
 
 /***** Pulse Filter Type Manager Object Declarations *****/
 
-typedef struct psd_filter_manager_t psd_filter_manager_t;
+typedef struct psd_filter_tm_t psd_filter_tm_t;
 
+psd_filter_tm_t *psd_filter_tm_create();
 
+psd_filter_tm_t *psd_filter_tm_incref(psd_filter_tm_t *tm);
+
+void psd_filter_tm_decref(psd_filter_tm_t *tm);
+
+psd_filter_type_t *psd_filter_tm_search(psd_filter_tm_t *tm, const char *name);
+
+psd_filter_call_list_t *psd_filter_tm_build_call_list(psd_filter_tm_t *fm, param_list_t *procedure, ...);
 
 #endif
