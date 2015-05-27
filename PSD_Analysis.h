@@ -37,11 +37,11 @@ struct psd_datarange_t psd_datarange_json_build_via_param_list(param_list_tm_t *
 
 typedef struct psd_filter_type_t psd_filter_type_t;
 
-typedef int (*psd_filter_method_f)(param_list_t *params, point_list_t **inputs, point_list_t **output, bool new);
+typedef int (*psd_filter_method_f)(param_list_t *params, point_list_t ***inputs, point_list_t **output, bool new);
 
 typedef int (*psd_filter_validate_f)(param_list_t *params);
 
-psd_filter_type_t *psd_filter_type_create(const char *name, psd_filter_method_f method, psd_filter_validate_f validate, size_t input_num);
+psd_filter_type_t *psd_filter_type_create(const char *name, psd_filter_method_f method, psd_filter_validate_f validate, param_list_type_t *param_type, size_t input_num);
 
 psd_filter_type_t *psd_filter_type_incref(psd_filter_type_t *type);
 
@@ -92,6 +92,8 @@ const char *psd_filter_call_name(const psd_filter_call_t *call);
 
 psd_filter_call_t *psd_filter_call_copy(const psd_filter_call_t *call);
 
+int psd_filter_call_print_with_padding(const psd_filter_call_t *call, FILE *stream, const char *pad);
+
 
 /***** Pulse Filter Call List Object Declarations *****/
 
@@ -121,9 +123,13 @@ int psd_filter_call_list_del_next(psd_filter_call_list_t *list, psd_filter_call_
 
 psd_filter_call_t *psd_filter_call_list_get_call(const psd_filter_call_list_p *position);
 
+psd_filter_call_t *psd_filter_call_list_get_call_for_index(const psd_filter_call_list_t *list, size_t index);
+
 psd_filter_call_list_t *psd_filter_call_list_copy(const psd_filter_call_list_t *list);
 
-point_list_p *psd_filter_call_list_exec(psd_filter_call_list_t *list);
+point_list_t *psd_filter_call_list_exec(psd_filter_call_list_t *list);
+
+int psd_filter_call_list_print_calls(const psd_filter_call_list_t *list, FILE *stream);
 
 
 /***** Pulse Filter Type Manager Object Declarations *****/
@@ -136,8 +142,12 @@ psd_filter_tm_t *psd_filter_tm_incref(psd_filter_tm_t *tm);
 
 void psd_filter_tm_decref(psd_filter_tm_t *tm);
 
+param_list_tm_t *psd_filter_tm_get_param_tm(const psd_filter_tm_t *tm);
+
+int psd_filter_tm_define_type(psd_filter_tm_t *tm, const char *name, psd_filter_method_f method, const char *param_typename, size_t input_num);
+
 psd_filter_type_t *psd_filter_tm_search(psd_filter_tm_t *tm, const char *name);
 
-psd_filter_call_list_t *psd_filter_tm_build_call_list(psd_filter_tm_t *fm, param_list_t *procedure, ...);
+psd_filter_call_list_t *psd_filter_tm_build_call_list(psd_filter_tm_t *tm, param_list_t *procedure, param_list_t *data_inputs);
 
 #endif

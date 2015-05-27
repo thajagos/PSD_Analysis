@@ -13,6 +13,16 @@ typedef enum PARAM_VALUE_TYPE {PARAM_VALUE_ERROR, PARAM_VALUE_STRING, PARAM_VALU
 
 typedef struct param_t param_t;
 
+
+/***** Parameter List Object Declarations *****/
+
+typedef struct param_list_t param_list_t;
+
+typedef struct param_list_p param_list_p;
+
+
+/***** Parameter Object Method Declarations *****/
+
 param_t *param_create(const char *key, PARAM_VALUE_TYPE type, void *data, size_t size, void (*dtor)(void *));
 
 param_t *param_incref(param_t *param);
@@ -25,16 +35,24 @@ PARAM_VALUE_TYPE param_type(const param_t *param);
 
 void *param_get_value(const param_t *param);
 
+char *param_get_string(const param_t *param);
+
+long long param_get_int(const param_t *param, int *err);
+
+double param_get_real(const param_t *param);
+
+bool param_get_bool(const param_t *param);
+
+param_list_t *param_get_list(const param_t *param);
+
+void *param_get_pointer(const param_t *param);
+
 int param_set_value(param_t *param, const char *key, PARAM_VALUE_TYPE type, void *data, size_t size, void (*dtor)(void *));
 
 param_t *param_copy(const param_t *param);
 
 
-/***** Parameter List Object Declarations *****/
-
-typedef struct param_list_t param_list_t;
-
-typedef struct param_list_p param_list_p;
+/***** Parameter List Object Method Declarations *****/
 
 param_list_t *param_list_create(const char *typename);
 
@@ -67,6 +85,8 @@ PARAM_VALUE_TYPE param_list_get_value_type(const param_list_t *list, const char 
 void *param_list_get_value(const param_list_t *list, const char *key);
 
 char *param_list_get_string(const param_list_t *list, const char *key);
+
+void *param_list_get_pointer(const param_list_t *list, const char *key);
 
 long long param_list_get_int(const param_list_t *list, const char *key, int *err);
 

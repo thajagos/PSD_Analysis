@@ -18,6 +18,9 @@ int main(int argc, char **argv) {
 	// Initialize the parameter list type manager
 	param_list_tm_t *param_tm = param_list_tm_create();
 	
+	// Initialize the psd_filter type manager
+	psd_filter_tm_t *filtermanager = psd_filter_tm_create();
+	
 	// Get the current working directory
 	char cwd[4096];
 	getcwd(cwd, sizeof(cwd));
@@ -67,12 +70,11 @@ int main(int argc, char **argv) {
 	point_list_t *data1 = read_hex_to_point_list(fm_fileref_stream(first), range);
 	printf("Size of new point list is: %zu\n", point_list_size(data1));
 	
-	/*
-	// Plot the point list
-	point_list_plot_t *plot = point_list_plot_create(data1);
-	point_list_plot_refresh(plot);
-	point_list_plot_decref(plot);
-	*/
+	// Create a param list that contains this point list
+	param_list_t *datasources = param_list_create("datasources");
+	param_list_set_value(datasources, "data0", PARAM_VALUE_POINTER, &data1, sizeof(point_list_t *), free);
+	printf("Size of datasources is: %zu\n", param_list_size(datasources));
+	param_list_print_values(datasources, stdout);
 	
 	// Load and parse a procedure file
 	char *procedure_filename = "procedure_example.txt";
@@ -80,19 +82,46 @@ int main(int argc, char **argv) {
 	asprintf(&procedure_path, "%s/%s", cwd, procedure_filename);
 	printf("Procedure path is: %s\n", procedure_path);
 	param_list_t *procedure = param_json_build_list_no_type("Procedure", fm_fileref_stream(fm_manager_create_fileref_active(filemanager, procedure_path, FM_FILE_READ)));
-	if (procedure) {
-		param_list_print_values(procedure, stdout);
-	} else {
-		printf("Error creating procedure parameter list!\n");
-	}
 	free(procedure_path);
-	param_list_decref(procedure);
+	
+	// Build a call list based on the loaded procedure
+	psd_filter_call_list_t *call_list = psd_filter_tm_build_call_list(filtermanager, procedure, datasources);
+	if (call_list) {
+		psd_filter_call_list_print_calls(call_list, stdout);
+	} else {
+		printf("Error building call list!\n");
+	}
+	
+	// Execute the call list
+	point_list_t *processed = point_list_incref(psd_filter_call_list_exec(call_list));
+	//point_list_t *processed = point_list_incref((point_list_t *) param_list_get_pointer(datasources, "data0"));
+	if (processed) {
+		printf("Call list sucessfully executed!\n\n");
+		psd_filter_call_list_print_calls(call_list, stdout);
+	} else {
+		printf("Error executinf call list!\n");
+	}
+	
+	
+	// Plot the point list
+	//point_list_plot_t *plot = point_list_plot_create(data1);
+	point_list_plot_t *plot = point_list_plot_create(processed);
+	point_list_plot_refresh(plot);
+	point_list_plot_decref(plot);
+	
+	
+	
 	
 	// Cleanup
  	fm_manager_decref(filemanager);
 	param_list_tm_decref(param_tm);
+	psd_filter_tm_decref(filtermanager);
 	fm_reflist_decref(fileref_list);
 	point_list_decref(data1);
+	point_list_decref(processed);
+	param_list_decref(datasources);
+	param_list_decref(procedure);
+	psd_filter_call_list_decref(call_list);
 	free(datafolder);
 	
 	return 0;

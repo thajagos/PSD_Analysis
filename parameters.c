@@ -121,6 +121,99 @@ void *param_get_value(const param_t *param) {
 	return param->data;
 }
 
+char *param_get_string(const param_t *param) {
+	
+	// Check that param is not NULL
+	if (param == NULL) {
+		return NULL;
+	}
+	
+	// Check that the parameter is of type PARAM_VALUE_STRING
+	if (param_type(param) != PARAM_VALUE_STRING) {
+		return NULL;
+	}
+	
+	return (char *) param->data;
+}
+
+long long param_get_int(const param_t *param, int *err) {
+	
+	// Check that param is not NULL
+	if (param == NULL) {
+		if (err) { *err = -1; }
+		return 0;
+	}
+	
+	// Check that the parameter is of type PARAM_VALUE_INT
+	if (param_type(param) != PARAM_VALUE_INT) {
+		if (err) { *err = -1; }
+		return 0;
+	}
+	
+	if (err) { *err = 0; }
+	return *(long long *) param->data;
+}
+
+double param_get_real(const param_t *param) {
+	
+	// Check that param is not NULL
+	if (param == NULL) {
+		return NAN;
+	}
+	
+	// Check that the parameter is of type PARAM_VALUE_REAL
+	if (param_type(param) != PARAM_VALUE_REAL) {
+		return NAN;
+	}
+	
+	return *(double *) param->data;
+}
+
+bool param_get_bool(const param_t *param) {
+	
+	// Check that param is not NULL
+	if (param == NULL) {
+		return -1;
+	}
+	
+	// Check that the parameter is of type PARAM_VALUE_BOOL
+	if (param_type(param) != PARAM_VALUE_BOOL) {
+		return -1;
+	}
+	
+	return *(bool *) param->data;
+}
+
+param_list_t *param_get_list(const param_t *param) {
+	
+	// Check that param is not NULL
+	if (param == NULL) {
+		return NULL;
+	}
+	
+	// Check that the parameter is of type PARAM_VALUE_LIST
+	if (param_type(param) != PARAM_VALUE_LIST) {
+		return NULL;
+	}
+	
+	return (param_list_t *) param->data;
+}
+
+void *param_get_pointer(const param_t *param) {
+	
+	// Check that param is not NULL
+	if (param == NULL) {
+		return NULL;
+	}
+	
+	// Check that the parameter is of type PARAM_VALUE_POINTER
+	if (param_type(param) != PARAM_VALUE_POINTER) {
+		return NULL;
+	}
+	
+	return *(void **) param->data;
+}
+
 int param_set_value(param_t *param, const char *key, PARAM_VALUE_TYPE type, void *data, size_t size, void (*dtor)(void *)) {
 	
 	// Check that NULL was not passed as a value for key, data or dtor
@@ -465,6 +558,27 @@ param_list_t *param_list_get_list(const param_list_t *list, const char *key) {
 	return (param_list_t *) param_get_value(search);
 }
 
+void *param_list_get_pointer(const param_list_t *list, const char *key) {
+	
+	// Check that NULL was not passed for list or key
+	if (list == NULL || key == NULL) {
+		return NULL;
+	}
+	
+	// Search the list for the parameter corresponding to key
+	param_t *search = param_list_get_param_for_key(list, key);
+	if (search == NULL) {
+		return NULL;
+	}
+	
+	// Check that the paraneter is of type PARAM_VALUE_POINTER
+	if (param_type(search) != PARAM_VALUE_POINTER) {
+		return NULL;
+	}
+	
+	return *(void **) param_get_value(search);
+}
+
 int param_list_set_value(param_list_t *list, const char *key, PARAM_VALUE_TYPE type, void *data, size_t size, void (*dtor)(void *self)) {
 	
 	// Check that NULL was not passed for key, data, or dtor
@@ -473,7 +587,7 @@ int param_list_set_value(param_list_t *list, const char *key, PARAM_VALUE_TYPE t
 	}
 	
 	// Check that a valid value of type was passed
-	if (type <= PARAM_VALUE_ERROR || PARAM_VALUE_TYPECOUNT) {
+	if (type <= PARAM_VALUE_ERROR || type >= PARAM_VALUE_TYPECOUNT) {
 		return -1;
 	}
 	
