@@ -827,6 +827,83 @@ param_list_type_kvp *param_list_type_get_kvp(param_list_type_p *position) {
 	return (param_list_type_kvp *) llist_data(element);
 }
 
+int param_list_type_add_kvp(param_list_type_t *type, const char *key, PARAM_VALUE_TYPE valuetype, param_list_type_t *childtype) {
+	
+	// Check that type and key are not NULL
+	if (type == NULL || key == NULL) {
+		return -1;
+	}
+	
+	// Check that a valid value of valuetype was passed
+	if (valuetype <= PARAM_VALUE_ERROR || valuetype >= PARAM_VALUE_TYPECOUNT) {
+		return -1;
+	}
+	
+	// If the new kvp is a list, check that childtype is not NULL
+	if (valuetype == PARAM_VALUE_LIST && childtype == NULL) {
+		return -1;
+	}
+	
+	// Check the valuetype argument and create a new kvp object accordingly
+	param_list_type_kvp *kvp;
+	if (valuetype == PARAM_VALUE_LIST) {
+		kvp = malloc(sizeof(struct param_list_type_kvp_parent));
+	} else {
+		kvp = malloc(sizeof(param_list_type_kvp));
+	}
+	if (kvp == NULL) {
+		return -1;
+	}
+	
+	// Set the key parameter of type
+	if (asprintf(&kvp->key, "%s", key) == -1) {
+		free(kvp);
+		return -1;
+	}
+	
+	// Set the type paramter of kvp
+	kvp->type = valuetype;
+	
+	// If the new kvp is a list, set its child parameter
+	if (valuetype == PARAM_VALUE_LIST) {
+		((struct param_list_type_kvp_parent *) kvp)->child = param_list_type_incref(childtype);
+	}
+	
+	// Add the kvp to the end of type
+	if (param_list_type_ins_next(type, param_list_type_last(type), kvp) == -1) {
+		param_list_type_kvp_dtor(kvp);
+		return -1;
+	}
+	
+	return 0;
+}
+
+int param_list_type_validate_param_list(param_list_type_t *type, param_list_t *list) {
+	
+	// Check that type & list are not NULL
+	if (type == NULL || list == NULL) {
+		return -1;
+	}
+	
+	// Step through type and search list to see if an an entry exists for each key-value pair found in type
+	param_list_type_p *position = param_list_type_first(type);
+	int result = 0;
+	do {
+		param_list_type_kvp *kvp = param_list_type_get_kvp(position);
+		if (param_list_get_param_for_key(list, kvp->key) == NULL) {
+			result = -1;
+			break;
+		}
+	
+	} while ((position = param_list_type_next(position)));
+	
+	if (result == -1) {
+		return -1;
+	} else {
+		return 0;
+	}
+}
+
 
 /***** Parameter List Type Manager Object Definitions *****/
 
@@ -991,7 +1068,10 @@ int param_list_tm_define_type(param_list_tm_t *tm, const char *name, ... ) {
 	}
 	
 	// Insert the new type object at the end of tm->types
-	param_list_tm_ins_next(tm, param_list_tm_last(tm), type);
+	if (param_list_tm_ins_next(tm, param_list_tm_last(tm), type) == -1) {
+		param_list_type_dtor(type);
+		return -1;
+	}
 	
 	return 0;
 }

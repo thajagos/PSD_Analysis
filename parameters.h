@@ -135,6 +135,10 @@ int param_list_type_del_next(param_list_type_t *type, param_list_type_p *positio
 
 param_list_type_kvp *param_list_type_get_kvp(param_list_type_p *position);
 
+int param_list_type_add_kvp(param_list_type_t *type, const char *key, PARAM_VALUE_TYPE valuetype, param_list_type_t *childtype);
+
+int param_list_type_validate_param_list(param_list_type_t *type, param_list_t *list);
+
 
 /***** Parameter List Type Manger Object Declarations *****/
 
@@ -162,7 +166,7 @@ int param_list_tm_rem_next(param_list_tm_t *tm, param_list_tm_p *position, param
 
 int param_list_tm_del_next(param_list_tm_t *tm, param_list_tm_p *position);
 
-param_list_type_t *param_list_tm_get_type(param_list_tm_p *pDeclarationsosition);
+param_list_type_t *param_list_tm_get_type(param_list_tm_p *position);
 
 int param_list_tm_define_type(param_list_tm_t *tm, const char *name, ... );	// ex.: param_list_tm_define_type(tm, "newtype", "key", VALUE_TYPE, NULL);
 

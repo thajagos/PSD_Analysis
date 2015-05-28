@@ -39,9 +39,7 @@ typedef struct psd_filter_type_t psd_filter_type_t;
 
 typedef int (*psd_filter_method_f)(param_list_t *params, point_list_t ***inputs, point_list_t **output, bool new);
 
-typedef int (*psd_filter_validate_f)(param_list_t *params);
-
-psd_filter_type_t *psd_filter_type_create(const char *name, psd_filter_method_f method, psd_filter_validate_f validate, param_list_type_t *param_type, size_t input_num);
+psd_filter_type_t *psd_filter_type_create(const char *name, psd_filter_method_f method, param_list_type_t *param_type, size_t input_num);
 
 psd_filter_type_t *psd_filter_type_incref(psd_filter_type_t *type);
 
@@ -127,7 +125,7 @@ psd_filter_call_t *psd_filter_call_list_get_call_for_index(const psd_filter_call
 
 psd_filter_call_list_t *psd_filter_call_list_copy(const psd_filter_call_list_t *list);
 
-point_list_t *psd_filter_call_list_exec(psd_filter_call_list_t *list);
+point_list_t *psd_filter_call_list_exec(psd_filter_call_list_t *list, param_list_t **outputs);
 
 int psd_filter_call_list_print_calls(const psd_filter_call_list_t *list, FILE *stream);
 

@@ -281,16 +281,16 @@ struct psd_datarange_t psd_datarange_json_build_via_param_list(param_list_tm_t *
 struct psd_filter_type_t {
 	char *name;
 	psd_filter_method_f method;
-	psd_filter_validate_f validate;
+	//psd_filter_validate_f validate;
 	param_list_type_t *param_type;
 	size_t input_num;
 	size_t ref_count;
 };
 
-psd_filter_type_t *psd_filter_type_create(const char *name, psd_filter_method_f method, psd_filter_validate_f validate, param_list_type_t *param_type, size_t input_num) {
+psd_filter_type_t *psd_filter_type_create(const char *name, psd_filter_method_f method, param_list_type_t *param_type, size_t input_num) {
 	
-	// Check that name, method, & validate are not NULL
-	if (name == NULL || method == NULL || validate == NULL) {
+	// Check that name & method are not NULL
+	if (name == NULL || method == NULL) {
 		return NULL;
 	}
 	
@@ -299,7 +299,6 @@ psd_filter_type_t *psd_filter_type_create(const char *name, psd_filter_method_f 
 	
 	// Initialize default members
 	type->method = method;
-	type->validate = validate;
 	type->param_type = param_list_type_incref(param_type);
 	type->ref_count = 1;
 	type->input_num = input_num;
@@ -318,6 +317,7 @@ static void psd_filter_type_dtor(void *self_) {
 	psd_filter_type_t *self = (psd_filter_type_t *) self_;
 	if (self != NULL) {
 		free(self->name);
+		param_list_type_decref(self->param_type);
 		free(self);
 	}
 }
@@ -357,18 +357,6 @@ static int psd_filter_method_datainput(param_list_t *params, point_list_t ***inp
 	return 0;
 }
 
-static int psd_filter_validate_datainput(param_list_t *params) {
-	
-	// There are no parameters to validate
-	
-	return 0;
-}
-
-static psd_filter_type_t *psd_filter_ctor_datainput() {
-	
-	return psd_filter_type_create("datainput", psd_filter_method_datainput, psd_filter_validate_datainput, NULL, 1);
-}
-
 static int psd_filter_method_moving_window_average(param_list_t *params, point_list_t ***inputs, point_list_t **output, bool new) {
 	
 	// Get the wsize parameter from the parameter list
@@ -378,6 +366,7 @@ static int psd_filter_method_moving_window_average(param_list_t *params, point_l
 		return -1;
 	}
 	
+	// Get the single input
 	point_list_t *pulse = **inputs;
 	
 	if (new == true) {
@@ -386,20 +375,36 @@ static int psd_filter_method_moving_window_average(param_list_t *params, point_l
 		*output = pulse_moving_window_average(pulse, wsize);
 	}
 	
+	if (*output == NULL) {
+		return -1;
+	} else {
+		return 0;
+	}
+}
+
+static int psd_filter_method_add(param_list_t *params, point_list_t ***inputs, point_list_t **output, bool new) {
+	
+	// Get the two inputs
+	point_list_t *data1 = **inputs;
+	point_list_t *data2 = *(*inputs + 1);
+	
+	if (new == true) {
+		*output = pulse_add(data1, data2);
+	} else {
+		*output = pulse_add_new(data1, data2);
+	}
+	
 	return 0;
 }
 
-static int psd_filter_validate_moving_window_average(param_list_t *params) {
-	
-	
-	
-	return 0;
-}
+/*
 
 static psd_filter_type_t *psd_filter_ctor_moving_window_average() {
 	
-	return psd_filter_type_create("psd_filter_moving_window_average", psd_filter_method_moving_window_average, psd_filter_validate_moving_window_average, NULL, 1);
+	return psd_filter_type_create("psd_filter_moving_window_average", psd_filter_method_moving_window_average, NULL, 1);
 }
+
+*/
 
 
 /***** Pulse Filter Type List Object Definitions *****/
@@ -505,6 +510,7 @@ struct psd_filter_call_t {
 	param_list_t *params;
 	point_list_t ***inputs;
 	point_list_t *output;
+	char *output_refname;
 	bool new;
 	size_t link_count;
 	psd_filter_call_t *firstlink;
@@ -522,6 +528,7 @@ static void psd_filter_call_dtor(void *self_) {
 		if (self->new == true && self->output != NULL) {
 			point_list_decref(self->output);
 		}
+		free(self->output_refname);
 		free(self);
 	}
 }
@@ -533,11 +540,6 @@ psd_filter_call_t *psd_filter_call_create(psd_filter_type_t *type, param_list_t 
 		return NULL;
 	}
 	
-	// Validate the parameter list
-	if (type->validate(params) == -1) {
-		return NULL;
-	}
-	
 	// Allocate storage for the new call object
 	psd_filter_call_t *call = malloc(sizeof(psd_filter_call_t));
 	
@@ -545,6 +547,7 @@ psd_filter_call_t *psd_filter_call_create(psd_filter_type_t *type, param_list_t 
 	call->type = psd_filter_type_incref(type);
 	call->params = param_list_incref(params);
 	call->output = NULL;
+	call->output_refname = NULL;
 	call->new = false;
 	call->link_count = 0;
 	call->firstlink = NULL;
@@ -781,7 +784,7 @@ psd_filter_call_list_t *psd_filter_call_list_copy(const psd_filter_call_list_t *
 	return newlist;
 }
 
-point_list_t *psd_filter_call_list_exec(psd_filter_call_list_t *list) {
+point_list_t *psd_filter_call_list_exec(psd_filter_call_list_t *list, param_list_t **outputs) {
 	
 	// Check that list is not NULL
 	if (list == NULL) {
@@ -791,6 +794,15 @@ point_list_t *psd_filter_call_list_exec(psd_filter_call_list_t *list) {
 	// Check that list is not zero in size
 	if (psd_filter_call_list_size(list) == 0) {
 		return NULL;
+	}
+	
+	// If outputs is not NULL, create a new parameter list object to hold the output reference from calls that will create one
+	param_list_t *output_params = NULL;
+	if (outputs != NULL) {
+		output_params = param_list_create("psd_filter_call_list_outputs");
+		if (output_params == NULL) {
+			return NULL;
+		}
 	}
 	
 	// Step through the list and execute each call object
@@ -810,13 +822,30 @@ point_list_t *psd_filter_call_list_exec(psd_filter_call_list_t *list) {
 		// Update the value of output_list
 		output_list = call->output;
 		
+		// If an output_refname string is found in the call object, add the output of the call to the output_params list (if it exists!)
+		if (output_params != NULL) {
+			if (call->output_refname != NULL) {
+				if (param_list_set_value(output_params, call->output_refname, PARAM_VALUE_POINTER, &call->output, sizeof(point_list_t *), free) == -1) {
+					result = -1;
+					break;
+				}
+			}
+		}
+		
 	} while ((position = psd_filter_call_list_next(position)));
 	
+	// Check if any error occured
 	if (result == -1) {
+		param_list_decref(output_params);
 		return NULL;
-	} else {
-		return output_list;
 	}
+	
+	// If outputs is not NULL, dereference & set it to output_params
+	if (outputs != NULL) {
+		*outputs = output_params;
+	}
+	
+	return output_list;
 }
 
 
@@ -875,21 +904,24 @@ static void psd_filter_tm_dtor(psd_filter_tm_t *self) {
 
 static int psd_filter_tm_init_filter_types(psd_filter_tm_t *self) {
 	
-	psd_filter_type_t *type;
 	
-	if((type = psd_filter_ctor_datainput()) != NULL) {
-		psd_filter_type_list_ins_next(self->types, psd_filter_type_list_last(self->types), type);
-	} else {
+	// Initialize the special data input filter
+	if (psd_filter_tm_define_type(self, "datainput", psd_filter_method_datainput, NULL, 1) == -1) {
 		return -1;
 	}
 	
-	if((type = psd_filter_ctor_moving_window_average()) != NULL) {
-		psd_filter_type_list_ins_next(self->types, psd_filter_type_list_last(self->types), type);
-	} else {
+	// Initialize the moving window average filter
+	if (param_list_tm_define_type(self->param_tm, "psd_filter_moving_window_average_params", "wsize", PARAM_VALUE_INT, NULL) == -1) {
+		return -1;
+	}
+	if (psd_filter_tm_define_type(self, "psd_filter_moving_window_average", psd_filter_method_moving_window_average, "psd_filter_moving_window_average_params", 1) == -1) {
 		return -1;
 	}
 	
-	
+	// Initialize the addition filter
+	if (psd_filter_tm_define_type(self, "psd_filter_add", psd_filter_method_add, NULL, 2) == -1) {
+		return -1;
+	}
 	
 	return 0;
 }
@@ -962,15 +994,65 @@ int psd_filter_tm_define_type(psd_filter_tm_t *tm, const char *name, psd_filter_
 		return -1;
 	}
 	
-	// If param_typename is specified, find the corresponding parameter list type pobject in tm->param_tm
-	param_list_type_t *param_type = NULL;
-	if (param_typename) {
+	// If param_typename is specified, find the corresponding parameter list type object in tm->param_tm; otherwise, append "params" to the typename and create a new empty parameter list
+	param_list_type_t *param_type;
+	if (param_typename != NULL) {
 		param_type = param_list_tm_search(tm->param_tm, param_typename);
+		if (param_type == NULL) {
+			return -1;
+		}
+	} else {
+		char *new_param_typename;
+		if(asprintf(&new_param_typename, "%s%s", name, "_params") == -1) {
+			return -1;
+		}
+		param_list_type_t *new_param_type = param_list_type_create(new_param_typename);
+		free(new_param_typename);
+		if (new_param_type == NULL) {
+			return -1;
+		}
+		if (param_list_tm_ins_next(tm->param_tm, param_list_tm_last(tm->param_tm), new_param_type) == -1) {
+			param_list_type_decref(new_param_type);
+			return -1;
+		}
+		param_type = new_param_type;
 	}
 	
 	// Create the new type object
-	psd_filter_type_t *newtype = psd_filter_type_create(name, method, NULL, param_type, input_num);
+	psd_filter_type_t *newtype = psd_filter_type_create(name, method, param_type, input_num);
 	if (newtype == NULL) {
+		return -1;
+	}
+	
+	// Generate & add the default filter parameter to the parameter list type object
+	if (param_list_type_add_kvp(param_type, "Filter", PARAM_VALUE_STRING, NULL) == -1) {
+		psd_filter_type_decref(newtype);
+		return -1;
+	}
+	
+	// Generate & add the default input parameters to the parameter list type object
+	int result = 0;
+	for (size_t i = 0; i < input_num; i++) {
+		
+		// Create a key string for the name of the corresponding input
+		char *input_key;
+		if (asprintf(&input_key, "%s%zu", "Input", i + 1) == -1) {
+			result = -1;
+			break;
+		}
+		
+		// Add a new entry to the parameter type definition
+		if (param_list_type_add_kvp(param_type, input_key, PARAM_VALUE_INT, NULL) == -1) {
+			free(input_key);
+			result = -1;
+			break;
+		} else {
+			free(input_key);
+		}
+	}
+	// Check if any errors occured
+	if (result == -1) {
+		psd_filter_type_decref(newtype);
 		return -1;
 	}
 	
@@ -1057,11 +1139,17 @@ psd_filter_call_list_t *psd_filter_tm_build_call_list(psd_filter_tm_t *tm, param
 		
 		// Retrieve the filter type definition from the type manager
 		psd_filter_type_t *type = psd_filter_tm_search(tm, name);
-		
-		// Validate the sublist based using the type->validate method
-		if (type->validate(sublist) == -1) {
+		if (type == NULL) {
 			result = -1;
 			break;
+		}
+		
+		// If the filter type has a param_type member defined for it, validate the sublist using the param_type information
+		if (type->param_type != NULL) {
+			if (param_list_type_validate_param_list(type->param_type, sublist)) {
+				result = -1;
+				break;
+			}
 		}
 		
 		// Create a new filter call object
@@ -1069,6 +1157,16 @@ psd_filter_call_list_t *psd_filter_tm_build_call_list(psd_filter_tm_t *tm, param
 		if (call == NULL) {
 			result = -1;
 			break;
+		}
+		
+		// If the sublist contains an output reference name, increment call->link_count and add the string to the call object
+		char *output_refname;
+		if ((output_refname = param_list_get_string(sublist, "Output")) != NULL) {
+			call->link_count++;
+			if(asprintf(&call->output_refname, "%s", output_refname) == -1) {
+				result = -1;
+				break;
+			}
 		}
 		
 		// Connect the filter call input pointers
@@ -1126,7 +1224,9 @@ psd_filter_call_list_t *psd_filter_tm_build_call_list(psd_filter_tm_t *tm, param
 					prev_call->firstlink = call;
 					
 				} else if (prev_call->link_count == 2) {
-					prev_call->firstlink->new = true;
+					if (prev_call->firstlink) {
+						prev_call->firstlink->new = true;
+					}
 					call->new = true;
 					
 				} else if (prev_call->link_count > 2) {

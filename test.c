@@ -20,6 +20,10 @@ int main(int argc, char **argv) {
 	
 	// Initialize the psd_filter type manager
 	psd_filter_tm_t *filtermanager = psd_filter_tm_create();
+	if (filtermanager == NULL) {
+		printf("FATAL ERROR: Filter manager failed to be created!\n");
+		exit(1);
+	}
 	
 	// Get the current working directory
 	char cwd[4096];
@@ -87,25 +91,30 @@ int main(int argc, char **argv) {
 	// Build a call list based on the loaded procedure
 	psd_filter_call_list_t *call_list = psd_filter_tm_build_call_list(filtermanager, procedure, datasources);
 	if (call_list) {
-		psd_filter_call_list_print_calls(call_list, stdout);
+		printf("Call list succesfully built!\n");
 	} else {
 		printf("Error building call list!\n");
 	}
 	
 	// Execute the call list
-	point_list_t *processed = point_list_incref(psd_filter_call_list_exec(call_list));
+	param_list_t *output_params;
+	point_list_t *processed = point_list_incref(psd_filter_call_list_exec(call_list, &output_params));
 	//point_list_t *processed = point_list_incref((point_list_t *) param_list_get_pointer(datasources, "data0"));
 	if (processed) {
-		printf("Call list sucessfully executed!\n\n");
-		psd_filter_call_list_print_calls(call_list, stdout);
+		printf("Call list sucessfully executed!\n");
+		//psd_filter_call_list_print_calls(call_list, stdout);
+		printf("Size of output_params is: %zu\n", param_list_size(output_params));
 	} else {
-		printf("Error executinf call list!\n");
+		printf("Error executing call list!\n");
 	}
+	
+	point_list_t *output1 = (point_list_t *) param_list_get_pointer(output_params, "step_2_out");
 	
 	
 	// Plot the point list
 	//point_list_plot_t *plot = point_list_plot_create(data1);
-	point_list_plot_t *plot = point_list_plot_create(processed);
+	//point_list_plot_t *plot = point_list_plot_create(processed);
+	point_list_plot_t *plot = point_list_plot_create(output1);
 	point_list_plot_refresh(plot);
 	point_list_plot_decref(plot);
 	
@@ -122,6 +131,7 @@ int main(int argc, char **argv) {
 	param_list_decref(datasources);
 	param_list_decref(procedure);
 	psd_filter_call_list_decref(call_list);
+	param_list_decref(output_params);
 	free(datafolder);
 	
 	return 0;
