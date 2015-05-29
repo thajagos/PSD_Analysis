@@ -57,13 +57,13 @@ psd_filter_type_list_t *psd_filter_type_list_incref(psd_filter_type_list_t *list
 
 void psd_filter_type_list_decref(psd_filter_type_list_t *list);
 
-size_t psd_filter_type_list_size(psd_filter_type_list_t *list);
+size_t psd_filter_type_list_size(const psd_filter_type_list_t *list);
 
-psd_filter_type_list_p *psd_filter_type_list_first(psd_filter_type_list_t *list);
+psd_filter_type_list_p *psd_filter_type_list_first(const psd_filter_type_list_t *list);
 
-psd_filter_type_list_p *psd_filter_type_list_next(psd_filter_type_list_p *position);
+psd_filter_type_list_p *psd_filter_type_list_next(const psd_filter_type_list_p *position);
 
-psd_filter_type_list_p *psd_filter_type_list_last(psd_filter_type_list_t *list);
+psd_filter_type_list_p *psd_filter_type_list_last(const psd_filter_type_list_t *list);
 
 int psd_filter_type_list_ins_next(psd_filter_type_list_t *list, psd_filter_type_list_p *position, psd_filter_type_t *type);
 
@@ -72,8 +72,6 @@ int psd_filter_type_list_rem_next(psd_filter_type_list_t *list, psd_filter_type_
 int psd_filter_type_list_del_next(psd_filter_type_list_t *list, psd_filter_type_list_p *position);
 
 psd_filter_type_t *psd_filter_type_list_get_type(psd_filter_type_list_p *position);
-
-
 
 
 /***** Pulse Filter Call Object Declarations *****/
@@ -85,10 +83,6 @@ psd_filter_call_t *psd_filter_call_create(psd_filter_type_t *type, param_list_t 
 psd_filter_call_t *psd_filter_call_incref(psd_filter_call_t *call);
 
 void psd_filter_call_decref(psd_filter_call_t *call);
-
-const char *psd_filter_call_name(const psd_filter_call_t *call);
-
-psd_filter_call_t *psd_filter_call_copy(const psd_filter_call_t *call);
 
 int psd_filter_call_print_with_padding(const psd_filter_call_t *call, FILE *stream, const char *pad);
 
@@ -123,7 +117,7 @@ psd_filter_call_t *psd_filter_call_list_get_call(const psd_filter_call_list_p *p
 
 psd_filter_call_t *psd_filter_call_list_get_call_for_index(const psd_filter_call_list_t *list, size_t index);
 
-psd_filter_call_list_t *psd_filter_call_list_copy(const psd_filter_call_list_t *list);
+param_list_type_t *psd_filter_call_list_get_output_keys(const psd_filter_call_list_t *list);
 
 point_list_t *psd_filter_call_list_exec(psd_filter_call_list_t *list, param_list_t **outputs);
 
@@ -147,5 +141,123 @@ int psd_filter_tm_define_type(psd_filter_tm_t *tm, const char *name, psd_filter_
 psd_filter_type_t *psd_filter_tm_search(psd_filter_tm_t *tm, const char *name);
 
 psd_filter_call_list_t *psd_filter_tm_build_call_list(psd_filter_tm_t *tm, param_list_t *procedure, param_list_t *data_inputs);
+
+
+/***** Pulse Trigger Type Object Declarations *****/
+
+typedef struct psd_trigger_type_t psd_trigger_type_t;
+
+typedef int (*psd_trigger_method_f)(param_list_t *params, point_list_t *data, point_list_p *begin, point_list_p **end);
+
+psd_trigger_type_t *psd_trigger_type_create(const char *name, psd_trigger_method_f method, param_list_type_t *param_type);
+
+psd_trigger_type_t *psd_trigger_type_incref(psd_trigger_type_t *type);
+
+void psd_trigger_type_decref(psd_trigger_type_t *type);
+
+
+/***** Pulse Trigger Type List Object Declarations *****/
+
+typedef struct psd_trigger_type_list_t psd_trigger_type_list_t;
+
+typedef struct psd_trigger_type_list_p psd_trigger_type_list_p;
+
+psd_trigger_type_list_t *psd_trigger_type_list_create();
+
+psd_trigger_type_list_t *psd_trigger_type_list_incref(psd_trigger_type_list_t *list);
+
+void psd_trigger_type_list_decref(psd_trigger_type_list_t *list);
+
+size_t psd_trigger_type_list_size(psd_trigger_type_list_t *list);
+
+psd_trigger_type_list_p *psd_trigger_type_list_first(const psd_trigger_type_list_t *list);
+
+psd_trigger_type_list_p *psd_trigger_type_list_next(const psd_trigger_type_list_p *position);
+
+psd_trigger_type_list_p *psd_trigger_type_list_last(const psd_trigger_type_list_t *list);
+
+int psd_trigger_type_list_ins_next(psd_trigger_type_list_t *list, psd_trigger_type_list_p *position, psd_trigger_type_t *type);
+
+int psd_trigger_type_list_rem_next(psd_trigger_type_list_t *list, psd_trigger_type_list_p *position, psd_trigger_type_t **type);
+
+int psd_trigger_type_list_del_next(psd_trigger_type_list_t *list, psd_trigger_type_list_p *position);
+
+psd_trigger_type_t *psd_trigger_type_list_get_type(psd_trigger_type_list_p *position);
+
+
+/***** Pulse Trigger Call Object Declarations *****/
+
+typedef struct psd_trigger_call_t psd_trigger_call_t;
+
+psd_trigger_call_t *psd_trigger_call_create(psd_trigger_type_t *type, param_list_t *params);
+
+psd_trigger_call_t *psd_trigger_call_incref(psd_trigger_call_t *call);
+
+void psd_trigger_call_decref(psd_trigger_call_t *call);
+
+int psd_trigger_call_print_with_padding(const psd_trigger_call_t *call, FILE *stream, const char *pad);
+
+
+/***** Pulse Trigger Call List Object Declarations *****/
+
+typedef struct psd_trigger_call_list_t psd_trigger_call_list_t;
+
+typedef struct psd_trigger_call_list_p psd_trigger_call_list_p;
+
+psd_trigger_call_list_t *psd_trigger_call_list_create();
+
+psd_trigger_call_list_t *psd_trigger_call_list_incref(psd_trigger_call_list_t *list);
+
+void psd_trigger_call_list_decref(psd_trigger_call_list_t *list);
+
+size_t psd_trigger_call_list_size(const psd_trigger_call_list_t *list);
+
+psd_trigger_call_list_p *psd_trigger_call_list_first(const psd_trigger_call_list_t *list);
+
+psd_trigger_call_list_p *psd_trigger_call_list_next(const psd_trigger_call_list_p *position);
+
+psd_trigger_call_list_p *psd_trigger_call_list_last(const psd_trigger_call_list_t *list);
+
+int psd_trigger_call_list_ins_next(psd_trigger_call_list_t *list, psd_trigger_call_list_p *position, psd_trigger_call_t *call);
+
+int psd_trigger_call_list_rem_next(psd_trigger_call_list_t *list, psd_trigger_call_list_p *position, psd_trigger_call_t **call);
+
+int psd_trigger_call_list_del_next(psd_trigger_call_list_t *list, psd_trigger_call_list_p *position);
+
+psd_trigger_call_t *psd_trigger_call_list_get_call(const psd_trigger_call_list_p *position);
+
+psd_trigger_call_t *psd_trigger_call_list_get_call_for_index(const psd_trigger_call_list_t *list, size_t index);
+
+param_list_type_t *psd_trigger_call_list_get_output_keys(const psd_trigger_call_list_t *list);
+
+point_list_p *psd_trigger_call_list_exec(psd_trigger_call_list_t *list, param_list_t **outputs);
+
+int psd_trigger_call_list_print_calls(const psd_trigger_call_list_t *list, FILE *stream);
+
+
+/***** Pulse Trigger Type Manager Object Declarations *****/
+
+typedef struct psd_trigger_tm_t psd_trigger_tm_t;
+
+psd_trigger_tm_t *psd_trigger_tm_create();
+
+psd_trigger_tm_t *psd_trigger_tm_incref(psd_trigger_tm_t *tm);
+
+void psd_trigger_tm_decref(psd_trigger_tm_t *tm);
+
+param_list_tm_t *psd_trigger_tm_get_param_tm(const psd_trigger_tm_t *tm);
+
+int psd_trigger_tm_define_type(psd_trigger_tm_t *tm, const char *name, psd_trigger_method_f method, const char *param_typename);
+
+psd_trigger_type_t *psd_trigger_tm_search(psd_trigger_tm_t *tm, const char *name);
+
+psd_trigger_call_list_t *psd_trigger_tm_build_call_list(psd_trigger_tm_t *tm, param_list_t *procedure, param_list_t *data_inputs);
+
+
+
+
+
+
+
 
 #endif

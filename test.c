@@ -25,6 +25,13 @@ int main(int argc, char **argv) {
 		exit(1);
 	}
 	
+	// Initialize the psd_trigger type manager
+	psd_trigger_tm_t *triggermanager = psd_trigger_tm_create();
+	if (triggermanager == NULL) {
+		printf("FATAL ERROR: Trigger manager failed to be created!\n");
+		exit(1);
+	}
+	
 	// Get the current working directory
 	char cwd[4096];
 	getcwd(cwd, sizeof(cwd));
@@ -80,7 +87,7 @@ int main(int argc, char **argv) {
 	printf("Size of datasources is: %zu\n", param_list_size(datasources));
 	param_list_print_values(datasources, stdout);
 	
-	// Load and parse a procedure file
+	// Load and parse a procedure file for the filter call list
 	char *procedure_filename = "procedure_example.txt";
 	char *procedure_path;
 	asprintf(&procedure_path, "%s/%s", cwd, procedure_filename);
@@ -88,28 +95,61 @@ int main(int argc, char **argv) {
 	param_list_t *procedure = param_json_build_list_no_type("Procedure", fm_fileref_stream(fm_manager_create_fileref_active(filemanager, procedure_path, FM_FILE_READ)));
 	free(procedure_path);
 	
-	// Build a call list based on the loaded procedure
+	// Build a filter call list based on the loaded procedure
 	psd_filter_call_list_t *call_list = psd_filter_tm_build_call_list(filtermanager, procedure, datasources);
 	if (call_list) {
-		printf("Call list succesfully built!\n");
+		printf("Filter call list succesfully built!\n");
 	} else {
-		printf("Error building call list!\n");
+		printf("Error building filter call list!\n");
 	}
 	
-	// Execute the call list
+	// Execute the filter call list
 	param_list_t *output_params;
 	point_list_t *processed = point_list_incref(psd_filter_call_list_exec(call_list, &output_params));
 	//point_list_t *processed = point_list_incref((point_list_t *) param_list_get_pointer(datasources, "data0"));
 	if (processed) {
-		printf("Call list sucessfully executed!\n");
+		printf("Filter call list sucessfully executed!\n");
 		//psd_filter_call_list_print_calls(call_list, stdout);
-		printf("Size of output_params is: %zu\n", param_list_size(output_params));
+		//printf("Size of output_params is: %zu\n", param_list_size(output_params));
+		//printf("Value of call_list->output_keys is:\n");
+		//param_list_type_print_kvps(psd_filter_call_list_get_output_keys(call_list), stdout);
 	} else {
-		printf("Error executing call list!\n");
+		printf("Error executing filter call list!\n");
 	}
 	
-	point_list_t *output1 = (point_list_t *) param_list_get_pointer(output_params, "step_2_out");
+	// Load and parse a procedure file for the trigger call list
+	char *trigger_filename = "trigger_example.txt";
+	char *trigger_path;
+	asprintf(&trigger_path, "%s/%s", cwd, trigger_filename);
+	printf("Trigger path is: %s\n", trigger_path);
+	param_list_t *trigger_proc = param_json_build_list_no_type("Trigger Procedure", fm_fileref_stream(fm_manager_create_fileref_active(filemanager, trigger_path, FM_FILE_READ)));
+	free(trigger_path);
 	
+	// Build a trigger call list based on the loaded procedure
+	psd_trigger_call_list_t *trig_call_list = psd_trigger_tm_build_call_list(triggermanager, trigger_proc, output_params);
+	if (trig_call_list) {
+		printf("Trigger call list succesfully built!\n");
+	} else {
+		printf("Error building trigger call list!\n");
+	}
+	
+	// Execute the trigger call list
+	param_list_t *trig_output_params;
+	point_list_p *result = psd_trigger_call_list_exec(trig_call_list, &trig_output_params);
+	if (result) {
+		printf("Trigger call list sucessfully executed!\n");
+		//psd_trigger_call_list_print_calls(trig_call_list, stdout);
+		//printf("Size of trig_output_params is: %zu\n", param_list_size(trig_output_params));
+		//printf("Value of trig_call_list->output_keys is:\n");
+		//param_list_type_print_kvps(psd_tirgger_call_list_get_output_keys(trig_call_list), stdout);
+	} else {
+		printf("Error executing trigger call list!\n");
+	}
+	
+	
+	
+	/*
+	point_list_t *output1 = (point_list_t *) param_list_get_pointer(output_params, "step_4_out");
 	
 	// Plot the point list
 	//point_list_plot_t *plot = point_list_plot_create(data1);
@@ -117,7 +157,7 @@ int main(int argc, char **argv) {
 	point_list_plot_t *plot = point_list_plot_create(output1);
 	point_list_plot_refresh(plot);
 	point_list_plot_decref(plot);
-	
+	*/
 	
 	
 	
@@ -125,13 +165,17 @@ int main(int argc, char **argv) {
  	fm_manager_decref(filemanager);
 	param_list_tm_decref(param_tm);
 	psd_filter_tm_decref(filtermanager);
+	psd_trigger_tm_decref(triggermanager);
 	fm_reflist_decref(fileref_list);
 	point_list_decref(data1);
 	point_list_decref(processed);
 	param_list_decref(datasources);
 	param_list_decref(procedure);
+	param_list_decref(trigger_proc);
 	psd_filter_call_list_decref(call_list);
+	psd_trigger_call_list_decref(trig_call_list);
 	param_list_decref(output_params);
+	param_list_decref(trig_output_params);
 	free(datafolder);
 	
 	return 0;

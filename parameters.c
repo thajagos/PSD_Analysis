@@ -10,6 +10,43 @@
 
 #include "data_abstract.h"
 
+
+/***** General Parameter Declarations *****/
+
+const char *param_string_for_valuetype(PARAM_VALUE_TYPE valuetype) {
+	
+	switch (valuetype) {
+		case PARAM_VALUE_ERROR: {
+			return "PARAM_VALUE_ERROR";
+		}
+		case PARAM_VALUE_STRING: {
+			return "PARAM_VALUE_STRING";
+		}
+		case PARAM_VALUE_INT: {
+			return "PARAM_VALUE_INT";
+		}
+		case PARAM_VALUE_REAL: {
+			return "PARAM_VALUE_REAL";
+		}
+		case PARAM_VALUE_BOOL: {
+			return "PARAM_VALUE_BOOL";
+		}
+		case PARAM_VALUE_LIST: {
+			return "PARAM_VALUE_LIST";
+		}
+		case PARAM_VALUE_POINTER: {
+			return "PARAM_VALUE_POINTER";
+		}
+		case PARAM_VALUE_TYPECOUNT: {
+			return "PARAM_VALUE_TYPECOUNT";
+		}
+		default: {
+			return NULL;
+		}
+	}
+}
+
+
 /***** Parameter Object Definitions *****/
 
 struct param_t {
@@ -822,9 +859,31 @@ int param_list_type_del_next(param_list_type_t *type, param_list_type_p *positio
 	return llist_del_next(type->kvpairs, element);
 }
 
-param_list_type_kvp *param_list_type_get_kvp(param_list_type_p *position) {
+param_list_type_kvp *param_list_type_get_kvp(const param_list_type_p *position) {
 	llist_element_t *element = (llist_element_t *) position;
 	return (param_list_type_kvp *) llist_data(element);
+}
+
+const char *param_list_type_get_key(const param_list_type_p *position) {
+	
+	// Check that position is not NULL
+	if (position == NULL) {
+		return NULL;
+	}
+	
+	// Retrieve the string for the kvp at position
+	return param_list_type_get_kvp(position)->key;
+}
+
+PARAM_VALUE_TYPE param_list_type_get_valuetype(const param_list_type_p *position) {
+	
+	// Check that position is not NULL
+	if (position == NULL) {
+		return PARAM_VALUE_ERROR;
+	}
+	
+	// Retrieve the valuetype for the kvp at position
+	return param_list_type_get_kvp(position)->type;
 }
 
 int param_list_type_add_kvp(param_list_type_t *type, const char *key, PARAM_VALUE_TYPE valuetype, param_list_type_t *childtype) {
@@ -878,7 +937,7 @@ int param_list_type_add_kvp(param_list_type_t *type, const char *key, PARAM_VALU
 	return 0;
 }
 
-int param_list_type_validate_param_list(param_list_type_t *type, param_list_t *list) {
+int param_list_type_validate_param_list(const param_list_type_t *type, const param_list_t *list) {
 	
 	// Check that type & list are not NULL
 	if (type == NULL || list == NULL) {
@@ -890,7 +949,8 @@ int param_list_type_validate_param_list(param_list_type_t *type, param_list_t *l
 	int result = 0;
 	do {
 		param_list_type_kvp *kvp = param_list_type_get_kvp(position);
-		if (param_list_get_param_for_key(list, kvp->key) == NULL) {
+		param_t *param;
+		if ((param = param_list_get_param_for_key(list, kvp->key)) == NULL || param->type != kvp->type) {
 			result = -1;
 			break;
 		}
@@ -902,6 +962,41 @@ int param_list_type_validate_param_list(param_list_type_t *type, param_list_t *l
 	} else {
 		return 0;
 	}
+}
+
+static int param_list_type_print_kvps_recursive(const param_list_type_t *type, FILE *stream, char *padding) {
+	
+	// Step through type and print each kvp
+	param_list_type_p *position = param_list_type_first(type);
+	do {
+		param_list_type_kvp *current = param_list_type_get_kvp(position);
+		fprintf(stream, "%s%s: ", padding, current->key);
+		
+		// If current->type is PARAM_VALUE_LIST, print the valuetype before calling the recursive funtion for its child; otherwise, just print the valuetype
+		if (current->type == PARAM_VALUE_LIST) {
+			fprintf(stream, "PARAM_VALUE_LIST:\n");
+			param_list_type_t *child = ((struct param_list_type_kvp_parent *) current)->child;
+			char *newpadding;
+			asprintf(&newpadding, "  %s", padding);
+			param_list_type_print_kvps_recursive(child, stream, newpadding);
+			free(newpadding);
+		} else {
+			fprintf(stream, "%s\n", param_string_for_valuetype(current->type));
+		}
+		
+	} while ((position = param_list_type_next(position)));
+	
+	return 0;
+}
+
+int param_list_type_print_kvps(const param_list_type_t *type, FILE *stream) {
+	
+	// Check that type and stream are not NULL
+	if (type == NULL || stream == NULL) {
+		return -1;
+	}
+	
+	return param_list_type_print_kvps_recursive(type, stream, "");
 }
 
 

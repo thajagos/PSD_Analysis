@@ -8,6 +8,8 @@
 
 typedef enum PARAM_VALUE_TYPE {PARAM_VALUE_ERROR, PARAM_VALUE_STRING, PARAM_VALUE_INT,  PARAM_VALUE_REAL, PARAM_VALUE_BOOL, PARAM_VALUE_LIST, PARAM_VALUE_POINTER, PARAM_VALUE_TYPECOUNT} PARAM_VALUE_TYPE;
 
+const char *param_string_for_valuetype(PARAM_VALUE_TYPE valuetype);
+
 
 /***** Parameter Object Declarations *****/
 
@@ -133,11 +135,17 @@ int param_list_type_rem_next(param_list_type_t *type, param_list_type_p *positio
 
 int param_list_type_del_next(param_list_type_t *type, param_list_type_p *position, param_list_type_kvp *kvp);
 
-param_list_type_kvp *param_list_type_get_kvp(param_list_type_p *position);
+param_list_type_kvp *param_list_type_get_kvp(const param_list_type_p *position);
+
+const char *param_list_type_get_key(const param_list_type_p *position);
+
+PARAM_VALUE_TYPE param_list_type_get_valuetype(const param_list_type_p *position);
 
 int param_list_type_add_kvp(param_list_type_t *type, const char *key, PARAM_VALUE_TYPE valuetype, param_list_type_t *childtype);
 
-int param_list_type_validate_param_list(param_list_type_t *type, param_list_t *list);
+int param_list_type_validate_param_list(const param_list_type_t *type, const param_list_t *list);
+
+int param_list_type_print_kvps(const param_list_type_t *type, FILE *stream);
 
 
 /***** Parameter List Type Manger Object Declarations *****/
