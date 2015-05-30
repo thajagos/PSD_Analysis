@@ -137,6 +137,12 @@ int param_list_type_del_next(param_list_type_t *type, param_list_type_p *positio
 
 param_list_type_kvp *param_list_type_get_kvp(const param_list_type_p *position);
 
+param_list_type_kvp *param_list_type_get_kvp_for_key(const param_list_type_t *type, const char *key);
+
+int param_list_type_kvp_set_key(param_list_type_kvp *kvp, const char *key);
+
+int param_list_type_kvp_set_valuetype(param_list_type_kvp *kvp, PARAM_VALUE_TYPE valuetype);
+
 const char *param_list_type_get_key(const param_list_type_p *position);
 
 PARAM_VALUE_TYPE param_list_type_get_valuetype(const param_list_type_p *position);

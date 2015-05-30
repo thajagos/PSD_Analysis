@@ -428,7 +428,7 @@ param_t *param_list_get_param(const param_list_p *position) {
 
 param_t *param_list_get_param_for_key(const param_list_t *list, const char *key) {
 	
-	// Check that NULL was not passed for list or param_key
+	// Check that NULL was not passed for list or key
 	if (list == NULL || key == NULL) {
 		return NULL;
 	}
@@ -862,6 +862,60 @@ int param_list_type_del_next(param_list_type_t *type, param_list_type_p *positio
 param_list_type_kvp *param_list_type_get_kvp(const param_list_type_p *position) {
 	llist_element_t *element = (llist_element_t *) position;
 	return (param_list_type_kvp *) llist_data(element);
+}
+
+param_list_type_kvp *param_list_type_get_kvp_for_key(const param_list_type_t *type, const char *key) {
+	
+	// Check that NULL was not passed for type or key
+	if (type == NULL || key == NULL) {
+		return NULL;
+	}
+	
+	// Step through type to search for the kvp with the corresponding key
+	param_list_type_kvp *search = NULL;
+	param_list_type_p *position = param_list_type_first(type);
+	do {
+		param_list_type_kvp *current = param_list_type_get_kvp(position);
+		if (strcmp(current->key, key) == 0) {
+			search = current;
+			break;
+		}
+	} while ((position = param_list_type_next(position)));
+	
+	return search;
+}
+
+int param_list_type_kvp_set_key(param_list_type_kvp *kvp, const char *key) {
+	
+	// Check that kvp & key are not NULL
+	if (kvp == NULL || key == NULL) {
+		return -1;
+	}
+	
+	// Create a copy of the key string
+	char *newkey;
+	if (asprintf(&newkey, "%s", key) == -1) {
+		return -1;
+	}
+	
+	// Free the old key and update is value
+	free(kvp->key);
+	kvp->key = newkey;
+	
+	return 0;
+}
+
+int param_list_type_kvp_set_valuetype(param_list_type_kvp *kvp, PARAM_VALUE_TYPE valuetype) {
+	
+	// Check that kvp is not NULL
+	if (kvp == NULL) {
+		return -1;
+	}
+	
+	// Update the valuetype
+	kvp->type = valuetype;
+	
+	return 0;
 }
 
 const char *param_list_type_get_key(const param_list_type_p *position) {

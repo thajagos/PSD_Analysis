@@ -1050,23 +1050,11 @@ static void psd_filter_tm_dtor(psd_filter_tm_t *self) {
 static int psd_filter_tm_init_filter_types(psd_filter_tm_t *self) {
 	
 	// Initialize the special data input filter
-	param_list_type_t *datainput_param_type;
-	if ((datainput_param_type = param_list_type_create("datainput_params")) == NULL) {
+	if (psd_filter_tm_define_type(self, "datainput", psd_filter_method_datainput, NULL, 1) == -1) {
 		return -1;
 	}
-	if (param_list_tm_ins_next(self->param_tm, param_list_tm_last(self->param_tm), datainput_param_type) == -1) {
-		param_list_type_decref(datainput_param_type);
-		return -1;
-	}
-	if (param_list_type_add_kvp(datainput_param_type, "Filter", PARAM_VALUE_STRING, NULL) == -1 || param_list_type_add_kvp(datainput_param_type, "Input1", PARAM_VALUE_STRING, NULL) == -1) {
-		return -1;
-	}
-	psd_filter_type_t *datainput_type;
-	if ((datainput_type = psd_filter_type_create("datainput", psd_filter_method_datainput, datainput_param_type, 1)) == NULL) {
-		return -1;
-	}
-	if (psd_filter_type_list_ins_next(self->types, psd_filter_type_list_last(self->types),  datainput_type) == -1) {
-		psd_filter_type_decref(datainput_type);
+	param_list_type_t *type = param_list_tm_search(self->param_tm, "datainput_params");
+	if (param_list_type_kvp_set_valuetype(param_list_type_get_kvp_for_key(type, "Input1"), PARAM_VALUE_STRING) == -1) {
 		return -1;
 	}
 	
@@ -1550,30 +1538,37 @@ void psd_trigger_type_decref(psd_trigger_type_t *type) {
 
 /***** Pulse Trigger Method Function Definintions *****/
 
-static int psd_trigger_method_leading_edge(param_list_t *params, point_list_t *data, point_list_p *begin, point_list_p **end) {
+static int psd_trigger_method_datainput(param_list_t *params, point_list_t *data, point_list_p **begin, point_list_p **end) {
 	
-	
-	/***** THIS FUNCTION IS INCOMPLETE! *****/
-	*end = begin;
+	// This function does nothing
 	
 	return 0;
 }
 
-static int psd_trigger_method_slope(param_list_t *params, point_list_t *data, point_list_p *begin, point_list_p **end) {
+static int psd_trigger_method_leading_edge(param_list_t *params, point_list_t *data, point_list_p **begin, point_list_p **end) {
 	
 	
 	/***** THIS FUNCTION IS INCOMPLETE! *****/
-	*end = begin;
+	*end = *begin;
+	
+	return 0;
+}
+
+static int psd_trigger_method_slope(param_list_t *params, point_list_t *data, point_list_p **begin, point_list_p **end) {
+	
+	
+	/***** THIS FUNCTION IS INCOMPLETE! *****/
+	*end = *begin;
 	
 	
 	return 0;
 }
 
-static int psd_trigger_method_falling_edge(param_list_t *params, point_list_t *data, point_list_p *begin, point_list_p **end) {
+static int psd_trigger_method_falling_edge(param_list_t *params, point_list_t *data, point_list_p **begin, point_list_p **end) {
 	
 	
 	/***** THIS FUNCTION IS INCOMPLETE! *****/
-	*end = begin;
+	*end = *begin;
 	
 	
 	return 0;
@@ -1637,7 +1632,7 @@ void psd_trigger_type_list_decref(psd_trigger_type_list_t *list) {
 	}
 }
 
-size_t psd_trigger_type_list_size(psd_trigger_type_list_t *list) {
+size_t psd_trigger_type_list_size(const psd_trigger_type_list_t *list) {
 	return llist_size(list->types);
 }
 
@@ -1680,7 +1675,7 @@ struct psd_trigger_call_t {
 	psd_trigger_type_t *type;
 	param_list_t *params;
 	point_list_t *data;
-	point_list_p *begin;
+	point_list_p **begin;
 	point_list_p *end;
 	char *output_refname;
 	size_t ref_count;
@@ -1929,8 +1924,8 @@ point_list_p *psd_trigger_call_list_exec(psd_trigger_call_list_t *list, param_li
 		// Get the call object
 		psd_trigger_call_t *call = psd_trigger_call_list_get_call(position);
 		
-		// If the begin pointer is NULL, set the end & output_position pointers to NULL and continue to the next cycle
-		if (call->begin == NULL) {
+		// Unless this is the datainput trigger, if the begin pointer is NULL, set the end & output_position pointers to NULL and continue to the next cycle
+		if (strcmp(call->type->name, "datainput") != 0 && call->begin == NULL) {
 			call->end = NULL;
 			output_position = NULL;
 			continue;
@@ -2025,6 +2020,16 @@ static void psd_trigger_tm_dtor(psd_trigger_tm_t *self) {
 }
 
 static int psd_trigger_tm_init_trigger_types(psd_trigger_tm_t *self) {
+	
+	// Initialize the special datainput trigger
+	if (psd_trigger_tm_define_type(self, "datainput", psd_trigger_method_datainput, NULL) == -1) {
+		return -1;
+	}
+	param_list_type_t *type = param_list_tm_search(self->param_tm, "datainput_params");
+	if (param_list_type_kvp_set_valuetype(param_list_type_get_kvp_for_key(type, "Input"), PARAM_VALUE_STRING) == -1) {
+		return -1;
+	}
+	
 	
 	// Initialize the leading edge trigger
 	if (param_list_tm_define_type(self->param_tm, "psd_trigger_leading_edge_params", "threshold", PARAM_VALUE_REAL, NULL) == -1) {
@@ -2165,6 +2170,13 @@ int psd_trigger_tm_define_type(psd_trigger_tm_t *tm, const char *name, psd_trigg
 		return -1;
 	}
 	
+	// Generate & add the default input parameter to the parameter list ype object
+	// Generate & add the default trigger parameter to the parameter list type object
+	if (param_list_type_add_kvp(param_type, "Input", PARAM_VALUE_INT, NULL) == -1) {
+		psd_trigger_type_decref(newtype);
+		return -1;
+	}
+	
 	// Add the new type to tm
 	if (psd_trigger_type_list_ins_next(tm->types, psd_trigger_type_list_last(tm->types), newtype) == -1) {
 		psd_trigger_type_decref(newtype);
@@ -2240,33 +2252,6 @@ psd_trigger_call_list_t *psd_trigger_tm_build_call_list(psd_trigger_tm_t *tm, pa
 		}
 		free(subkey);
 		
-		// Get & analyze the mode string, then extract the corresponding data from the sublist
-		char *mode = param_list_get_string(sublist, "Mode");
-		if (mode == NULL) {
-			result = -1;
-			break;
-		}
-		bool start = false;
-		char *data_input_string = NULL;
-		size_t prev_call_index = 0;
-		if (strcmp(mode, "start") == 0) {
-			start = true;
-			if ((data_input_string = param_list_get_string(sublist, "Data")) == NULL) {
-				result = -1;
-				break;
-			}
-		} else if (strcmp(mode, "continue") == 0) {
-			int err;
-			prev_call_index = param_list_get_int(sublist, "Input", &err);
-			if (err == -1) {
-				result = -1;
-				break;
-			}
-		} else {
-			result = -1;
-			break;
-		}
-		
 		// Get the name of the trigger
 		char *name = param_list_get_string(sublist, "Trigger");
 		if (name == NULL) {
@@ -2287,6 +2272,7 @@ psd_trigger_call_list_t *psd_trigger_tm_build_call_list(psd_trigger_tm_t *tm, pa
 			break;
 		}
 		
+		
 		// Create a new trigger call object
 		psd_trigger_call_t *call = psd_trigger_call_create(type, sublist);
 		if (call == NULL) {
@@ -2304,21 +2290,42 @@ psd_trigger_call_list_t *psd_trigger_tm_build_call_list(psd_trigger_tm_t *tm, pa
 			}
 		}
 		
+		
 		// Connect the trigger call data & begin pointers
-		if (start == true) {
-			// Retrieve the pointer value stored in data_inputs under the key contained in data_input_string
-			point_list_t *data_input = (point_list_t *) param_list_get_pointer(data_inputs, data_input_string);
+		if (strcmp(name, "datainput") == 0) {
+			// Handle the special case when the trigger is datainput
+			
+			// Retrieve the lookup string from the value stored in the sublist
+			char *lookup = param_list_get_string(sublist, "Input");
+			if (lookup == NULL) {
+				psd_trigger_call_decref(call);
+				result = -1;
+				break;
+			}
+			
+			// Retrieve the pointer value stored in data_inputs under the key contained in lookup and set it to the call output
+			point_list_t *data_input = (point_list_t *) param_list_get_pointer(data_inputs, lookup);
 			if (data_input == NULL) {
 				psd_trigger_call_decref(call);
 				result = -1;
 				break;
 			}
 			
-			// Connect the data & begin pointers using data_input
- 			call->data = point_list_incref(data_input);
-			call->begin = point_list_first(data_input);
+			// Connect the data and end pointers
+			call->data = point_list_incref(data_input);
+			call->end = point_list_first(data_input);
 			
 		} else {
+			// Handle the normal case for all other triggers
+			
+			// Get the index for the previous call that needs to be linked to the current input
+			int err;
+			size_t prev_call_index = param_list_get_int(sublist, "Input", &err);
+			if (err == -1) {
+				result = -1;
+				break;
+			}
+			
 			// Retrieve the previous call that needs to be linked to the input of the current call
 			psd_trigger_call_t *prev_call = psd_trigger_call_list_get_call_for_index(triggerlist, prev_call_index);
 				if (prev_call == NULL) {
@@ -2329,10 +2336,10 @@ psd_trigger_call_list_t *psd_trigger_tm_build_call_list(psd_trigger_tm_t *tm, pa
 			
 			// Connect the data & begin pointers using prev_call
 			call->data = point_list_incref(prev_call->data);
-			call->begin = prev_call->end;
+			call->begin = &prev_call->end;
 			
 		}
-		
+
 		// Add the call to the call list
 		if (psd_trigger_call_list_ins_next(triggerlist, psd_trigger_call_list_last(triggerlist), call) == -1) {
 			psd_trigger_call_decref(call);
