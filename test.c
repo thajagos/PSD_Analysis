@@ -32,6 +32,13 @@ int main(int argc, char **argv) {
 		exit(1);
 	}
 	
+	// Initialize the psd_calc type manager
+	psd_calc_tm_t *calcmanager = psd_calc_tm_create();
+	if (calcmanager == NULL) {
+		printf("FATAL ERROR: Calculation manager failed to be created!\n");
+		exit(1);
+	}
+	
 	// Get the current working directory
 	char cwd[4096];
 	getcwd(cwd, sizeof(cwd));
@@ -135,29 +142,68 @@ int main(int argc, char **argv) {
 	
 	// Execute the trigger call list
 	param_list_t *trig_output_params;
-	point_list_p *result = psd_trigger_call_list_exec(trig_call_list, &trig_output_params);
-	if (result) {
+	int trig_result = psd_trigger_call_list_exec(trig_call_list, &trig_output_params);
+	if (trig_result == 0) {
 		printf("Trigger call list sucessfully executed!\n");
-		//psd_trigger_call_list_print_calls(trig_call_list, stdout);
+		psd_trigger_call_list_print_calls(trig_call_list, stdout);
 		//printf("Size of trig_output_params is: %zu\n", param_list_size(trig_output_params));
 		//printf("Value of trig_call_list->output_keys is:\n");
-		//param_list_type_print_kvps(psd_tirgger_call_list_get_output_keys(trig_call_list), stdout);
+		//param_list_type_print_kvps(psd_trigger_call_list_get_output_keys(trig_call_list), stdout);
 	} else {
 		printf("Error executing trigger call list!\n");
 	}
 	
+ 	// Load and parse a procedure file for the calculation call list
+	char *calc_filename = "calculation_example.txt";
+	char *calc_path;
+	asprintf(&calc_path, "%s/%s", cwd, calc_filename);
+	printf("Calculation path is: %s\n", calc_path);
+	param_list_t *calc_proc = param_json_build_list_no_type("Calculation Procedure", fm_fileref_stream(fm_manager_create_fileref_active(filemanager, calc_path, FM_FILE_READ)));
+	free(calc_path);
+	
+	// Build a parameter list for the value inputs
+	param_list_t *value_inputs = param_list_create("Value Inputs");
+	double value1 = 1.0;
+	double value2 = 2.0;
+	param_list_set_value(value_inputs, "value1", PARAM_VALUE_REAL, &value1, sizeof(double), free);
+	param_list_set_value(value_inputs, "value2", PARAM_VALUE_REAL, &value2, sizeof(double), free);
+	
+	// Build a calculation call list based on the loaded procedure
+	psd_calc_call_list_t *calc_call_list = psd_calc_tm_build_call_list(calcmanager, calc_proc, value_inputs, trig_output_params);
+	if (calc_call_list) {
+		printf("Calculation call list succesfully built!\n");
+	} else {
+		printf("Error building calculation call list!\n");
+	}
+	
+	// Execute the calc call list
+	param_list_t *calc_output_params;
+	double calc_result = psd_calc_call_list_exec(calc_call_list, &calc_output_params);
+	if (isnan(calc_result) == 0) {
+		printf("Calculation call list sucessfully executed!\n");
+		printf("Value of calc_result is: %.10e\n", calc_result);
+		//psd_calc_call_list_print_calls(calc_call_list, stdout);
+		//printf("Size of calc_output_params is: %zu\n", param_list_size(calc_output_params));
+		//printf("Value of calc_call_list->output_keys is:\n");
+		//param_list_type_print_kvps(psd_calc_call_list_get_output_keys(calc_call_list), stdout);
+	} else {
+		printf("Error executing calculation call list!\n");
+	}
 	
 	
-	/*
-	point_list_t *output1 = (point_list_t *) param_list_get_pointer(output_params, "step_4_out");
+	
+	
+	//point_list_t *output1 = (point_list_t *) param_list_get_pointer(output_params, "step_4_out");
 	
 	// Plot the point list
 	//point_list_plot_t *plot = point_list_plot_create(data1);
-	//point_list_plot_t *plot = point_list_plot_create(processed);
-	point_list_plot_t *plot = point_list_plot_create(output1);
+	point_list_plot_t *plot = point_list_plot_create(processed);
+	//point_list_plot_t *plot = point_list_plot_create(output1);
+	point_list_p *crosshair = param_list_get_pointer(trig_output_params, "peak", NULL);
+	point_list_plot_draw_crosshair(plot, point_list_get_point_x(crosshair), point_list_get_point_y(crosshair), 0.025);
 	point_list_plot_refresh(plot);
 	point_list_plot_decref(plot);
-	*/
+	
 	
 	
 	
@@ -166,16 +212,21 @@ int main(int argc, char **argv) {
 	param_list_tm_decref(param_tm);
 	psd_filter_tm_decref(filtermanager);
 	psd_trigger_tm_decref(triggermanager);
+	psd_calc_tm_decref(calcmanager);
 	fm_reflist_decref(fileref_list);
 	point_list_decref(data1);
 	point_list_decref(processed);
 	param_list_decref(datasources);
 	param_list_decref(procedure);
 	param_list_decref(trigger_proc);
+	param_list_decref(calc_proc);
+	param_list_decref(value_inputs);
 	psd_filter_call_list_decref(call_list);
 	psd_trigger_call_list_decref(trig_call_list);
+	psd_calc_call_list_decref(calc_call_list);
 	param_list_decref(output_params);
 	param_list_decref(trig_output_params);
+	param_list_decref(calc_output_params);
 	free(datafolder);
 	
 	return 0;

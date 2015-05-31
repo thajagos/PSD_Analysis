@@ -230,7 +230,7 @@ psd_trigger_call_t *psd_trigger_call_list_get_call_for_index(const psd_trigger_c
 
 param_list_type_t *psd_trigger_call_list_get_output_keys(const psd_trigger_call_list_t *list);
 
-point_list_p *psd_trigger_call_list_exec(psd_trigger_call_list_t *list, param_list_t **outputs);
+int psd_trigger_call_list_exec(psd_trigger_call_list_t *list, param_list_t **outputs);
 
 int psd_trigger_call_list_print_calls(const psd_trigger_call_list_t *list, FILE *stream);
 
@@ -258,9 +258,9 @@ psd_trigger_call_list_t *psd_trigger_tm_build_call_list(psd_trigger_tm_t *tm, pa
 
 typedef struct psd_calc_type_t psd_calc_type_t;
 
-typedef int (*psd_calc_method_f)(param_list_t *params, point_list_t *data, point_list_p ***inputs, double *result);
+typedef int (*psd_calc_method_f)(param_list_t *params, double **inputs, point_list_p **positions, double *result);
 
-psd_calc_type_t *psd_calc_type_create(const char *name, psd_calc_method_f method, param_list_type_t *param_type);
+psd_calc_type_t *psd_calc_type_create(const char *name, psd_calc_method_f method, param_list_type_t *param_type, size_t input_num, size_t pos_input_num);
 
 psd_calc_type_t *psd_calc_type_incref(psd_calc_type_t *type);
 
@@ -320,6 +320,49 @@ psd_calc_call_list_t *psd_calc_call_list_create();
 psd_calc_call_list_t *psd_calc_call_list_incref(psd_calc_call_list_t *list);
 
 void psd_calc_call_list_decref(psd_calc_call_list_t *list);
+
+size_t psd_calc_call_list_size(const psd_calc_call_list_t *list);
+
+psd_calc_call_list_p *psd_calc_call_list_first(const psd_calc_call_list_t *list);
+
+psd_calc_call_list_p *psd_calc_call_list_next(const psd_calc_call_list_p *position);
+
+psd_calc_call_list_p *psd_calc_call_list_last(const psd_calc_call_list_t *list);
+
+int psd_calc_call_list_ins_next(psd_calc_call_list_t *list, psd_calc_call_list_p *position, psd_calc_call_t *call);
+
+int psd_calc_call_list_rem_next(psd_calc_call_list_t *list, psd_calc_call_list_p *position, psd_calc_call_t **call);
+
+int psd_calc_call_list_del_next(psd_calc_call_list_t *list, psd_calc_call_list_p *position);
+
+psd_calc_call_t *psd_calc_call_list_get_call(const psd_calc_call_list_p *position);
+
+psd_calc_call_t *psd_calc_call_list_get_call_for_index(const psd_calc_call_list_t *list, size_t index);
+
+param_list_type_t *psd_calc_call_list_get_output_keys(const psd_calc_call_list_t *list);
+
+double psd_calc_call_list_exec(psd_calc_call_list_t *list, param_list_t **outputs);
+
+int psd_calc_call_list_print_calls(const psd_calc_call_list_t *list, FILE *stream);
+
+
+/***** Pulse Calculation Type Manager Object Declarations *****/
+
+typedef struct psd_calc_tm_t psd_calc_tm_t;
+
+psd_calc_tm_t *psd_calc_tm_create();
+
+psd_calc_tm_t *psd_calc_tm_incref(psd_calc_tm_t *tm);
+
+void psd_calc_tm_decref(psd_calc_tm_t *tm);
+
+param_list_tm_t *psd_calc_tm_get_param_tm(const psd_calc_tm_t *tm);
+
+int psd_calc_tm_define_type(psd_calc_tm_t *tm, const char *name, psd_calc_method_f method, const char *param_typename, size_t input_num, size_t pos_input_num);
+
+psd_calc_type_t *psd_calc_tm_search(psd_calc_tm_t *tm, const char *name);
+
+psd_calc_call_list_t *psd_calc_tm_build_call_list(psd_calc_tm_t *tm, param_list_t *procedure, param_list_t *value_inputs, param_list_t *pos_inputs);
 
 
 

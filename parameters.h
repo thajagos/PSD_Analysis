@@ -88,7 +88,7 @@ void *param_list_get_value(const param_list_t *list, const char *key);
 
 char *param_list_get_string(const param_list_t *list, const char *key);
 
-void *param_list_get_pointer(const param_list_t *list, const char *key);
+void *param_list_get_pointer(const param_list_t *list, const char *key, int *err);
 
 long long param_list_get_int(const param_list_t *list, const char *key, int *err);
 

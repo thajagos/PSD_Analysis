@@ -18,6 +18,9 @@ point_list_t *pulse_fix_bad_time_axis(point_list_t *data, double stepsize, size_
 
 point_list_t *pulse_fix_bad_time_axis_new(const point_list_t *data, double stepsize, size_t zero_offset);
 
+
+/***** Pulse Filter Function Declarations *****/
+
 point_list_t *pulse_moving_window_average(point_list_t *data, size_t wsize);
 
 point_list_t *pulse_moving_window_average_new(const point_list_t *data, size_t wsize);
@@ -57,6 +60,29 @@ point_list_t *pulse_integrate_new(const point_list_t *data);
 point_list_t *pulse_generate_function(double xstart, double stepsize, size_t n, size_t argc, double (*func)(double xval, size_t argc, va_list ap), ...);
 
 point_list_t *pulse_generate_function_for_existing(const point_list_t *data, size_t argc, double (*func)(double xval, size_t argc, va_list ap), ...);
+
+
+/***** Pulse Trigger Function Declarations *****/
+
+point_list_p *pulse_trigger_leading_edge(point_list_p *position, double threshold);
+
+point_list_p *pulse_trigger_falling_edge(point_list_p *position, double threshold);
+
+point_list_p *pulse_trigger_zero_crossing(point_list_p *position);
+
+point_list_p *pulse_trigger_continue_n_points(point_list_p *position, size_t n);
+
+
+/***** Pulse Calculation Function Declarations *****/
+
+double pulse_calc_integrate(point_list_p *position, point_list_p *end);
+
+double pulse_calc_find_ymax(point_list_p *position, point_list_p *end);
+
+double pulse_calc_find_ymin(point_list_p *position, point_list_p *end);
+
+
+
 
 
 /***** Trigger Object & Function Declarations *****/

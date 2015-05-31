@@ -507,7 +507,7 @@ static int psd_filter_method_add_value(param_list_t *params, point_list_t ***inp
 	
 	// Get the value parameter from the parameter list
 	double value = param_list_get_real(params, "value");
-	if (value == NAN) {
+	if (isnan(value)) {
 		return -1;
 	}
 	
@@ -531,7 +531,7 @@ static int psd_filter_method_multiply_value(param_list_t *params, point_list_t *
 	
 	// Get the value parameter from the parameter list
 	double value = param_list_get_real(params, "value");
-	if (value == NAN) {
+	if (isnan(value)) {
 		return -1;
 	}
 	
@@ -714,8 +714,8 @@ static void psd_filter_call_dtor(void *self_) {
 
 psd_filter_call_t *psd_filter_call_create(psd_filter_type_t *type, param_list_t *params) {
 	
-	// Check that type is not NULL
-	if (type == NULL) {
+	// Check that type & params are not NULL
+	if (type == NULL || params == NULL) {
 		return NULL;
 	}
 	
@@ -1003,7 +1003,7 @@ int psd_filter_call_list_print_calls(const psd_filter_call_list_t *list, FILE *s
 	
 	// Check to see if list is empty
 	if (psd_filter_call_list_size(list) == 0) {
-		fprintf(stream, "Error: There are no calls stored in list!\n");
+		fprintf(stream, "Error: There are no calls stored in the list!\n");
 		return -1;
 	}
 	
@@ -1049,7 +1049,7 @@ static void psd_filter_tm_dtor(psd_filter_tm_t *self) {
 
 static int psd_filter_tm_init_filter_types(psd_filter_tm_t *self) {
 	
-	// Initialize the special data input filter
+	// Initialize the special datainput filter
 	if (psd_filter_tm_define_type(self, "datainput", psd_filter_method_datainput, NULL, 1) == -1) {
 		return -1;
 	}
@@ -1245,6 +1245,7 @@ int psd_filter_tm_define_type(psd_filter_tm_t *tm, const char *name, psd_filter_
 			free(input_key);
 		}
 	}
+	
 	// Check if any errors occured
 	if (result == -1) {
 		psd_filter_type_decref(newtype);
@@ -1376,9 +1377,10 @@ psd_filter_call_list_t *psd_filter_tm_build_call_list(psd_filter_tm_t *tm, param
 				break;
 			}
 			
-			// Retrieve the pointer value stored in data_inputs under the key contained in lookup and set it to the call output
-			point_list_t *data_input = (point_list_t *) param_list_get_pointer(data_inputs, lookup);
-			if (data_input == NULL) {
+			// Retrieve the pointer value stored in data_inputs under the key contained in lookup and set it to the call's output
+			int err;
+			point_list_t *data_input = (point_list_t *) param_list_get_pointer(data_inputs, lookup, &err);
+			if (err == -1) {
 				psd_filter_call_decref(call);
 				result = -1;
 				break;
@@ -1389,7 +1391,7 @@ psd_filter_call_list_t *psd_filter_tm_build_call_list(psd_filter_tm_t *tm, param
 			// Handle the normal case for all other filters
 			
 			int input_result = 0;
-			
+			 
 			for (size_t i = 0; i < type->input_num; i++) {
 				
 				// Get the index for the previous call that needs to be linked to the current input
@@ -1400,11 +1402,11 @@ psd_filter_call_list_t *psd_filter_tm_build_call_list(psd_filter_tm_t *tm, param
 				}
 				int err;
 				size_t prev_call_index = param_list_get_int(sublist, lookup_string, &err);
+				free(lookup_string);
 				if (err == -1) {
 					input_result = -1;
 					break;
 				}
-				free(lookup_string);
 				
 				// Retrieve the output pointer from the previous call & link it to the current input
 				psd_filter_call_t *prev_call = psd_filter_call_list_get_call_for_index(filterlist, prev_call_index);
@@ -1545,26 +1547,44 @@ static int psd_trigger_method_datainput(param_list_t *params, point_list_t *data
 	return 0;
 }
 
-static int psd_trigger_method_leading_edge(param_list_t *params, point_list_t *data, point_list_p **begin, point_list_p **end) {
+static int psd_trigger_method_end(param_list_t *params, point_list_t *data, point_list_p **begin, point_list_p **end) {
 	
-	
-	/***** THIS FUNCTION IS INCOMPLETE! *****/
-	*end = *begin;
+	*end = NULL;
 	
 	return 0;
 }
 
-static int psd_trigger_method_slope(param_list_t *params, point_list_t *data, point_list_p **begin, point_list_p **end) {
+static int psd_trigger_method_leading_edge(param_list_t *params, point_list_t *data, point_list_p **begin, point_list_p **end) {
 	
+	// Get the threshold parameter from the parameter list
+	double threshold = param_list_get_real(params, "threshold");
+	if (isnan(threshold)) {
+		return -1;
+	}
 	
-	/***** THIS FUNCTION IS INCOMPLETE! *****/
-	*end = *begin;
-	
+	*end = pulse_trigger_leading_edge(*begin, threshold);
 	
 	return 0;
 }
 
 static int psd_trigger_method_falling_edge(param_list_t *params, point_list_t *data, point_list_p **begin, point_list_p **end) {
+	
+	
+	/***** THIS FUNCTION IS INCOMPLETE! *****/
+	*end = *begin;
+	
+	
+	return 0;
+}
+
+static int psd_trigger_method_zero_crossing(param_list_t *params, point_list_t *data, point_list_p **begin, point_list_p **end) {
+	
+	*end = pulse_trigger_zero_crossing(*begin);
+	
+	return 0;
+}
+
+static int psd_trigger_method_slope(param_list_t *params, point_list_t *data, point_list_p **begin, point_list_p **end) {
 	
 	
 	/***** THIS FUNCTION IS INCOMPLETE! *****/
@@ -1698,8 +1718,8 @@ static void psd_trigger_call_dtor(void *self_) {
 
 psd_trigger_call_t *psd_trigger_call_create(psd_trigger_type_t *type, param_list_t *params) {
 	
-	// Check that type is not NULL
-	if (type == NULL) {
+	// Check that type & params are not NULL
+	if (type == NULL || params == NULL) {
 		return NULL;
 	}
 	
@@ -1894,16 +1914,16 @@ param_list_type_t *psd_trigger_call_list_get_output_keys(const psd_trigger_call_
 	return list->output_keys;
 }
 
-point_list_p *psd_trigger_call_list_exec(psd_trigger_call_list_t *list, param_list_t **outputs) {
+int psd_trigger_call_list_exec(psd_trigger_call_list_t *list, param_list_t **outputs) {
 	
 	// Check that list is not NULL
 	if (list == NULL) {
-		return NULL;
+		return -1;
 	}
 	
 	// Check that list is not zero in size
 	if (psd_trigger_call_list_size(list) == 0) {
-		return NULL;
+		return -1;
 	}
 	
 	// If outputs is not NULL, create a new parameter list object to hold the output reference from calls that will create one
@@ -1911,25 +1931,26 @@ point_list_p *psd_trigger_call_list_exec(psd_trigger_call_list_t *list, param_li
 	if (outputs != NULL) {
 		output_params = param_list_create("psd_trigger_call_list_outputs");
 		if (output_params == NULL) {
-			return NULL;
+			return -1;
 		}
 	}
 	
 	// Step through the list and execute each call object
 	psd_trigger_call_list_p *position = psd_trigger_call_list_first(list);
 	int result = 0;
-	point_list_p *output_position = NULL;
 	do {
 		
 		// Get the call object
 		psd_trigger_call_t *call = psd_trigger_call_list_get_call(position);
 		
+		/*
 		// Unless this is the datainput trigger, if the begin pointer is NULL, set the end & output_position pointers to NULL and continue to the next cycle
 		if (strcmp(call->type->name, "datainput") != 0 && call->begin == NULL) {
 			call->end = NULL;
 			output_position = NULL;
 			continue;
 		}
+		*/
 		
 		// Call the method found for the call's type
 		if (call->type->method(call->params, call->data, call->begin, &call->end) == -1) {
@@ -1938,7 +1959,7 @@ point_list_p *psd_trigger_call_list_exec(psd_trigger_call_list_t *list, param_li
 		}
 		
 		// Update the value of output_list
-		output_position = call->end;
+		//output_position = call->end;
 		
 		// If an output_refname string is found in the call object, add the output of the call to the output_params list (if it exists!)
 		if (output_params != NULL) {
@@ -1955,7 +1976,7 @@ point_list_p *psd_trigger_call_list_exec(psd_trigger_call_list_t *list, param_li
 	// Check if any error occured
 	if (result == -1) {
 		param_list_decref(output_params);
-		return NULL;
+		return -1;
 	}
 	
 	// If outputs is not NULL, dereference & set it to output_params
@@ -1963,7 +1984,7 @@ point_list_p *psd_trigger_call_list_exec(psd_trigger_call_list_t *list, param_li
 		*outputs = output_params;
 	}
 	
-	return output_position;
+	return 0;
 }
 
 int psd_trigger_call_list_print_calls(const psd_trigger_call_list_t *list, FILE *stream) {
@@ -1975,7 +1996,7 @@ int psd_trigger_call_list_print_calls(const psd_trigger_call_list_t *list, FILE 
 	
 	// Check to see if list is empty
 	if (psd_trigger_call_list_size(list) == 0) {
-		fprintf(stream, "Error: There are no calls stored in list!\n");
+		fprintf(stream, "Error: There are no calls stored in the list!\n");
 		return -1;
 	}
 	
@@ -2030,6 +2051,10 @@ static int psd_trigger_tm_init_trigger_types(psd_trigger_tm_t *self) {
 		return -1;
 	}
 	
+	// Initialize the end trigger
+	if (psd_trigger_tm_define_type(self, "psd_trigger_end", psd_trigger_method_end, NULL) == -1) {
+		return -1;
+	}
 	
 	// Initialize the leading edge trigger
 	if (param_list_tm_define_type(self->param_tm, "psd_trigger_leading_edge_params", "threshold", PARAM_VALUE_REAL, NULL) == -1) {
@@ -2039,19 +2064,24 @@ static int psd_trigger_tm_init_trigger_types(psd_trigger_tm_t *self) {
 		return -1;
 	}
 	
-	// Initialize the slope trigger
-	if (param_list_tm_define_type(self->param_tm, "psd_trigger_slope_params", "slope", PARAM_VALUE_REAL, NULL) == -1) {
-		return -1;
-	}
-	if (psd_trigger_tm_define_type(self, "psd_trigger_slope", psd_trigger_method_slope, "psd_trigger_slope_params") == -1) {
-		return -1;
-	}
-	
 	// Initialize the falling edge trigger
 	if (param_list_tm_define_type(self->param_tm, "psd_trigger_falling_edge_params", "threshold", PARAM_VALUE_REAL, NULL) == -1) {
 		return -1;
 	}
 	if (psd_trigger_tm_define_type(self, "psd_trigger_falling_edge", psd_trigger_method_falling_edge, "psd_trigger_falling_edge_params") == -1) {
+		return -1;
+	}
+	
+	// Initiailze the zero crossing trigger
+	if (psd_trigger_tm_define_type(self, "psd_trigger_zero_crossing", psd_trigger_method_zero_crossing, NULL) == -1) {
+		return -1;
+	}
+	
+	// Initialize the slope trigger
+	if (param_list_tm_define_type(self->param_tm, "psd_trigger_slope_params", "slope", PARAM_VALUE_REAL, NULL) == -1) {
+		return -1;
+	}
+	if (psd_trigger_tm_define_type(self, "psd_trigger_slope", psd_trigger_method_slope, "psd_trigger_slope_params") == -1) {
 		return -1;
 	}
 	
@@ -2304,8 +2334,9 @@ psd_trigger_call_list_t *psd_trigger_tm_build_call_list(psd_trigger_tm_t *tm, pa
 			}
 			
 			// Retrieve the pointer value stored in data_inputs under the key contained in lookup and set it to the call output
-			point_list_t *data_input = (point_list_t *) param_list_get_pointer(data_inputs, lookup);
-			if (data_input == NULL) {
+			int err;
+			point_list_t *data_input = (point_list_t *) param_list_get_pointer(data_inputs, lookup, &err);
+			if (err == -1) {
 				psd_trigger_call_decref(call);
 				result = -1;
 				break;
@@ -2360,6 +2391,1035 @@ psd_trigger_call_list_t *psd_trigger_tm_build_call_list(psd_trigger_tm_t *tm, pa
 	
 	return triggerlist;
 }
+
+
+/***** Pulse Calculation Type Object Definitions *****/
+
+struct psd_calc_type_t {
+	char *name;
+	psd_calc_method_f method;
+	param_list_type_t *param_type;
+	size_t input_num;
+	size_t pos_input_num;
+	size_t ref_count;
+};
+
+psd_calc_type_t *psd_calc_type_create(const char *name, psd_calc_method_f method, param_list_type_t *param_type, size_t input_num, size_t pos_input_num) {
+	
+	// Check that name, method, & param_type are not NULL
+	if (name == NULL || method == NULL || param_type == NULL) {
+		return NULL;
+	}
+	
+	// Allocate storage for the new type object
+	psd_calc_type_t *type = malloc(sizeof(psd_calc_type_t));
+	
+	// Initialize default members
+	type->method = method;
+	type->param_type = param_list_type_incref(param_type);
+	type->ref_count = 1;
+	type->input_num = input_num;
+	type->pos_input_num = pos_input_num;
+	
+	// Allocate storage for name & copy the string
+	if (asprintf(&type->name, "%s", name) == -1) {
+		free(type);
+		return NULL;
+	}
+	
+	return type;
+}
+
+psd_calc_type_t *psd_calc_type_incref(psd_calc_type_t *type) {
+	
+	// Check that type is not NULL
+	if (type == NULL) {
+		return NULL;
+	}
+	
+	// Increment the ref_count and return type
+	type->ref_count++;
+	return type;
+}
+
+static void psd_calc_type_dtor(void *self_) {
+	
+	psd_calc_type_t *self = (psd_calc_type_t *) self_;
+	if (self != NULL) {
+		free(self->name);
+		param_list_type_decref(self->param_type);
+		free(self);
+	}
+}
+
+void psd_calc_type_decref(psd_calc_type_t *type) {
+	
+	// Check that type is not NULL
+	if (type == NULL) {
+		return;
+	}
+	
+	// Decrement the ref_count and call the destructor if ref_count == 0
+	if (--type->ref_count == 0) {
+		psd_calc_type_dtor(type);
+	}
+}
+
+
+/***** Pulse Calculation Method Function Definintions *****/
+
+static int psd_calc_method_valueinput(param_list_t *params, double **inputs, point_list_p **positions, double *result) {
+	
+	// This function does nothing
+	
+	return 0;
+}
+
+static int psd_calc_method_add(param_list_t *params, double **inputs, point_list_p **positions, double *result) {
+	
+	// Add the two inputs
+	*result = **(inputs) + **(inputs + 1);
+	
+	return 0;
+}
+
+static int psd_calc_method_subtract(param_list_t *params, double **inputs, point_list_p **positions, double *result) {
+	
+	// Subtract the two inputs
+	*result = **(inputs) - **(inputs + 1);
+	
+	return 0;
+}
+
+static int psd_calc_method_multiply(param_list_t *params, double **inputs, point_list_p **positions, double *result) {
+	
+	// Multiply the two inputs
+	*result = **(inputs) * **(inputs + 1);
+	
+	return 0;
+}
+
+static int psd_calc_method_divide(param_list_t *params, double **inputs, point_list_p **positions, double *result) {
+	
+	// Divide the two inputs
+	*result = **(inputs) / **(inputs + 1);
+	
+	return 0;
+}
+
+static int psd_calc_method_integrate(param_list_t *params, double **inputs, point_list_p **positions, double *result) {
+	
+	*result = pulse_calc_integrate(*(positions), *(positions + 1));
+	
+	return 0;
+}
+
+
+
+
+
+
+
+/***** Pulse Calculation Type List Object Definitions *****/
+
+struct psd_calc_type_list_t {
+	llist_t *types;
+	size_t ref_count;
+};
+
+static void psd_calc_type_list_dtor(void *self) {
+	psd_calc_type_decref((psd_calc_type_t *) self);
+}
+
+psd_calc_type_list_t *psd_calc_type_list_create() {
+	
+	// Allocate storage for the new type list object
+	psd_calc_type_list_t *list = malloc(sizeof(psd_calc_type_list_t));
+	if (list == NULL) {
+		return NULL;
+	}
+	
+	// Initialize default members
+	list->ref_count = 1;
+	
+	// Create an llist_t object for types, if unsuccesful destroy list and return NULL
+	if ((list->types = llist_create(psd_calc_type_list_dtor)) == NULL) {
+		free(list);
+		return NULL;
+	}
+	
+	return list;
+}
+
+psd_calc_type_list_t *psd_calc_type_list_incref(psd_calc_type_list_t *list) {
+	
+	// Check that list is not NULL
+	if (list == NULL) {
+		return NULL;
+	}
+	
+	// Increment the ref_count and return list
+	list->ref_count++;
+	return list;
+}
+
+void psd_calc_type_list_decref(psd_calc_type_list_t *list) {
+	
+	// Check that list is not NULL
+	if (list == NULL) {
+		return;
+	}
+	
+	// Decrement the ref_count and free the list if ref_count == 0
+	if (--list->ref_count == 0) {
+		llist_decref(list->types);
+		free(list);
+	}
+}
+
+size_t psd_calc_type_list_size(const psd_calc_type_list_t *list) {
+	return llist_size(list->types);
+}
+
+psd_calc_type_list_p *psd_calc_type_list_first(const psd_calc_type_list_t *list) {
+	return (psd_calc_type_list_p *) llist_head(list->types);
+}
+
+psd_calc_type_list_p *psd_calc_type_list_next(const psd_calc_type_list_p *position) {
+	return (psd_calc_type_list_p *) llist_next((llist_element_t *) position);
+}
+
+psd_calc_type_list_p *psd_calc_type_list_last(const psd_calc_type_list_t *list) {
+	return (psd_calc_type_list_p *) llist_tail(list->types);
+}
+
+int psd_calc_type_list_ins_next(psd_calc_type_list_t *list, psd_calc_type_list_p *position, psd_calc_type_t *type) {
+	llist_element_t *element = (llist_element_t *) position;
+	return llist_ins_next(list->types, element, type);
+}
+
+int psd_calc_type_list_rem_next(psd_calc_type_list_t *list, psd_calc_type_list_p *position, psd_calc_type_t **type) {
+	llist_element_t *element = (llist_element_t *) position;
+	return llist_rem_next(list->types, element, (void **) type);
+}
+
+int psd_calc_type_list_del_next(psd_calc_type_list_t *list, psd_calc_type_list_p *position) {
+	llist_element_t *element = (llist_element_t *) position;
+	return llist_del_next(list->types, element);
+}
+
+psd_calc_type_t *psd_calc_type_list_get_type(psd_calc_type_list_p *position) {
+	llist_element_t *element = (llist_element_t *) position;
+	return (psd_calc_type_t *) llist_data(element);
+}
+
+
+/***** Pulse Calculation Call Object Definitions *****/
+
+struct psd_calc_call_t {
+	psd_calc_type_t *type;
+	param_list_t *params;
+	double **inputs;
+	point_list_p **positions;
+	double result;
+	char *output_refname;
+	size_t ref_count;
+};
+
+static void psd_calc_call_dtor(void *self_) {
+	
+	psd_calc_call_t *self = (psd_calc_call_t *) self_;
+	
+	if (self != NULL) {
+		psd_calc_type_decref(self->type);
+		param_list_decref(self->params);
+		free(self->inputs);
+		free(self->positions);
+		free(self->output_refname);
+		free(self);
+	}
+}
+
+psd_calc_call_t *psd_calc_call_create(psd_calc_type_t *type, param_list_t *params) {
+	
+	// Check that type & params are not NULL
+	if (type == NULL || params == NULL) {
+		return NULL;
+	}
+	
+	// Allocate storage for the new call object
+	psd_calc_call_t *call = malloc(sizeof(psd_calc_call_t));
+	
+	
+	// Initialize default members
+	call->type = psd_calc_type_incref(type);
+	call->params = param_list_incref(params);
+	call->result = NAN;
+	call->output_refname = NULL;
+	call->ref_count = 1;
+	
+	// If type->input_num is not zero, allocate storage for & initialize the inputs list
+	if (type->input_num == 0) {
+		call->inputs = NULL;
+	} else {
+		if ((call->inputs = malloc(type->input_num * sizeof(double))) == NULL) {
+			psd_calc_call_dtor(call);
+			return NULL;
+		}
+		for (size_t i = 0; i < type->input_num; i++) {
+			*(call->inputs + i) = NULL;
+		}
+	}
+	
+	// If type->pos_input_num is not zero, allocate storage for & initialize the poositions list
+	if (type->pos_input_num == 0) {
+		call->positions = NULL;
+	} else {
+		if ((call->positions = malloc(type->pos_input_num * sizeof(point_list_p *))) == NULL) {
+			psd_calc_call_dtor(call);
+			return NULL;
+		}
+		for (size_t i = 0; i < type->pos_input_num; i++) {
+			*(call->positions + i) = NULL;
+		}
+	}
+	
+	return call;
+}
+
+psd_calc_call_t *psd_calc_call_incref(psd_calc_call_t *call) {
+	
+	// Check that call is not NULL
+	if (call == NULL) {
+		return NULL;
+	}
+	
+	// Increment the ref_count and return call
+	call->ref_count++;
+	return call;
+}
+
+void psd_calc_call_decref(psd_calc_call_t *call) {
+	
+	// Check that call is not NULL
+	if (call == NULL) {
+		return;
+	}
+	
+	// Decrement the ref_count and call the destructor if ref_count == 0
+	if (--call->ref_count == 0) {
+		psd_calc_call_dtor(call);
+	}	
+}
+
+int psd_calc_call_print_with_padding(const psd_calc_call_t *call, FILE *stream, const char *pad) {
+	
+	// Check that call, stream, & pad are not NULL
+	if (call == NULL || stream == NULL || pad == NULL) {
+		return -1;
+	}
+	
+	fprintf(stream, "%sTypename: %s\n", pad, call->type->name);
+	fprintf(stream, "%sValue of params pointer: %p\n", pad, call->params);
+	fprintf(stream, "%sValue(s) of input pointer(s):\n", pad);
+	
+	for (size_t i = 0; i < call->type->input_num; i++) {
+		double *input_p = *(call->inputs + i);
+		fprintf(stream, "%s  Input %zu: %p\t(which points to the value: %.10e)\n", pad, i + 1, input_p, input_p ? *input_p : NAN );
+	}
+	
+	for (size_t i = 0; i < call->type->pos_input_num; i++) {
+		point_list_p *pos_p = *(call->positions + i);
+		fprintf(stream, "%s  Position %zu: %p\n", pad, i + 1, pos_p);
+	}
+	
+	fprintf(stream, "%sValue of result: %.10e\n", pad, call->result);
+	fprintf(stream, "%sValue of output_refname: %s\n", pad, call->output_refname ? call->output_refname : "No value assigned!");
+	fprintf(stream, "%sValue of ref_count: %zu\n", pad, call->ref_count);
+	
+	return 0;
+}
+
+
+/***** Pulse Calculation Call List Object Definitions *****/
+
+struct psd_calc_call_list_t {
+	llist_t *calls;
+	param_list_type_t *output_keys;
+	size_t ref_count;
+};
+
+static void psd_calc_call_list_dtor(void *self) {
+	psd_calc_call_decref((psd_calc_call_t *) self);
+}
+
+psd_calc_call_list_t *psd_calc_call_list_create() {
+	
+	// Allocate storage for the new call list object
+	psd_calc_call_list_t *list = malloc(sizeof(psd_calc_call_list_t));
+	if (list == NULL) {
+		return NULL;
+	}
+	
+	// Initialize default members
+	list->ref_count = 1;
+	
+	// Create an llist_t object for calls, if unsuccessful destroy list and return NULL
+	if ((list->calls = llist_create(psd_calc_call_list_dtor)) == NULL) {
+		free(list);
+		return NULL;
+	}
+	
+	// Create a param_list_type_t object for output_keys
+	if ((list->output_keys = param_list_type_create("psd_calc_call_list_output_keys")) == NULL) {
+		llist_decref(list->calls);
+		free(list);
+		return NULL;
+	}
+	
+	return list;
+}
+
+psd_calc_call_list_t *psd_calc_call_list_incref(psd_calc_call_list_t *list) {
+	
+	// Check that list is not NULL
+	if (list == NULL) {
+		return NULL;
+	}
+	
+	// Increment the ref_count and return list
+	list->ref_count++;
+	return list;
+}
+
+void psd_calc_call_list_decref(psd_calc_call_list_t *list) {
+	
+	// Check that list is not NULL
+	if (list == NULL) {
+		return;
+	}
+	
+	// Decrement the ref_count and free the list if ref_count == 0
+	if (--list->ref_count == 0) {
+		llist_decref(list->calls);
+		param_list_type_decref(list->output_keys);
+		free(list);
+	}
+}
+
+size_t psd_calc_call_list_size(const psd_calc_call_list_t *list) {
+	return llist_size(list->calls);
+}
+
+psd_calc_call_list_p *psd_calc_call_list_first(const psd_calc_call_list_t *list) {
+	return (psd_calc_call_list_p *) llist_head(list->calls);
+}
+
+psd_calc_call_list_p *psd_calc_call_list_next(const psd_calc_call_list_p *position) {
+	return (psd_calc_call_list_p *) llist_next((llist_element_t *) position);
+}
+
+psd_calc_call_list_p *psd_calc_call_list_last(const psd_calc_call_list_t *list) {
+	return (psd_calc_call_list_p *) llist_tail(list->calls);
+}
+
+int psd_calc_call_list_ins_next(psd_calc_call_list_t *list, psd_calc_call_list_p *position, psd_calc_call_t *call) {
+	llist_element_t *element = (llist_element_t *) position;
+	return llist_ins_next(list->calls, element, call);
+}
+
+int psd_calc_call_list_rem_next(psd_calc_call_list_t *list, psd_calc_call_list_p *position, psd_calc_call_t **call) {
+	llist_element_t *element = (llist_element_t *) position;
+	return llist_rem_next(list->calls, element, (void **) call);
+}
+
+int psd_calc_call_list_del_next(psd_calc_call_list_t *list, psd_calc_call_list_p *position) {
+	llist_element_t *element = (llist_element_t *) position;
+	return llist_del_next(list->calls, element);
+}
+
+psd_calc_call_t *psd_calc_call_list_get_call(const psd_calc_call_list_p *position) {
+	llist_element_t *element = (llist_element_t *) position;
+	return (psd_calc_call_t *) llist_data(element);
+}
+
+psd_calc_call_t *psd_calc_call_list_get_call_for_index(const psd_calc_call_list_t *list, size_t index) {
+	
+	psd_calc_call_list_p *position = psd_calc_call_list_first(list);
+	
+	while (index-- > 0) {
+		
+		if (position == NULL) {
+			return NULL;
+		}
+		position = psd_calc_call_list_next(position);
+	}
+	
+	// Check that position is not NULL before returning
+	if (position == NULL) {
+		return NULL;
+	} else {
+		return psd_calc_call_list_get_call(position);
+	}
+}
+
+param_list_type_t *psd_calc_call_list_get_output_keys(const psd_calc_call_list_t *list) {
+	
+	// Check that list is not NULL
+	if (list == NULL) {
+		return NULL;
+	}
+	
+	return list->output_keys;
+}
+
+double psd_calc_call_list_exec(psd_calc_call_list_t *list, param_list_t **outputs) {
+	
+	// Check that list is not NULL
+	if (list == NULL) {
+		return NAN;
+	}
+	
+	// Check that list is not zero in size
+	if (psd_calc_call_list_size(list) == 0) {
+		return NAN;
+	}
+	
+	// If outputs is not NULL, create a new parameter list object to hold the output reference from calls that will create one
+	param_list_t *output_params = NULL;
+	if (outputs != NULL) {
+		output_params = param_list_create("psd_calc_call_list_outputs");
+		if (output_params == NULL) {
+			return NAN;
+		}
+	}
+	
+	// Step through the list and execute each call object
+	psd_calc_call_list_p *position = psd_calc_call_list_first(list);
+	int result = 0;
+	double output_result = NAN;
+	do {
+		
+		// Get the call object
+		psd_calc_call_t *call = psd_calc_call_list_get_call(position);
+		
+		// Call the method found for the call's type
+		if (call->type->method(call->params, call->inputs, call->positions, &call->result) == -1) {
+			result = -1;
+			break;
+		}
+		
+		// Update the value of output_result
+		output_result = call->result;
+		
+		// If an output_refname string is found in the call object, add the output of the call to the output_params list (if it exists!)
+		if (output_params != NULL) {
+			if (call->output_refname != NULL) {
+				if (param_list_set_value(output_params, call->output_refname, PARAM_VALUE_REAL, &call->result, sizeof(double), free) == -1) {
+					result = -1;
+					break;
+				}
+			}
+		}
+		
+	} while ((position = psd_calc_call_list_next(position)));
+	
+	// Check if any error occured
+	if (result == -1) {
+		param_list_decref(output_params);
+		return NAN;
+	}
+	
+	// If outputs is not NULL, dereference & set it to output_params
+	if (outputs != NULL) {
+		*outputs = output_params;
+	}
+	
+	return output_result;
+}
+
+int psd_calc_call_list_print_calls(const psd_calc_call_list_t *list, FILE *stream) {
+	
+	// Check that list sand stream are not NULL
+	if (list == NULL || stream == NULL) {
+		return -1;
+	}
+	
+	// Check to see if list is empty
+	if (psd_calc_call_list_size(list) == 0) {
+		fprintf(stream, "Error: There are no calls stored in the list!\n");
+		return -1;
+	}
+	
+	// Step through list and print each call
+	psd_calc_call_list_p *position = psd_calc_call_list_first(list);
+	int result = 0;
+	size_t index = 0;
+	do {
+		
+		psd_calc_call_t *call = psd_calc_call_list_get_call(position);
+		
+		fprintf(stream, "Entry %zu:\t\t(at address: %p)\n", index, call);
+		
+		if (psd_calc_call_print_with_padding(call, stream, "  ") == -1) {
+			result = -1;
+			break;
+		}
+		
+		index++;
+		
+	} while ((position = psd_calc_call_list_next(position)));
+	
+	return result;
+}
+
+/***** Pulse Calculation Type Manager Object Definitions *****/
+
+struct psd_calc_tm_t {
+	psd_calc_type_list_t *types;
+	param_list_tm_t *param_tm;
+	size_t ref_count;
+};
+
+static void psd_calc_tm_dtor(psd_calc_tm_t *self) {
+	
+	if (self != NULL) {
+		psd_calc_type_list_decref(self->types);
+		param_list_tm_decref(self->param_tm);
+		free(self);
+	}
+}
+static int psd_calc_tm_init_calc_types(psd_calc_tm_t *self) {
+	
+	// Initialize the special valueinput calc type
+	if (psd_calc_tm_define_type(self, "valueinput", psd_calc_method_valueinput, NULL, 1, 0) == -1) {
+		return -1;
+	}
+	param_list_type_t *type = param_list_tm_search(self->param_tm, "valueinput_params");
+	if (param_list_type_kvp_set_valuetype(param_list_type_get_kvp_for_key(type, "Input1"), PARAM_VALUE_STRING) == -1) {
+		return -1;
+	}
+	
+	// Initiailze the add calc type
+	if (psd_calc_tm_define_type(self, "add", psd_calc_method_add, NULL, 2, 0) == -1) {
+		return -1;
+	}
+	
+	// Initiailze the subtract calc type
+	if (psd_calc_tm_define_type(self, "subtract", psd_calc_method_subtract, NULL, 2, 0) == -1) {
+		return -1;
+	}
+	
+	// Initiailze the multiply calc type
+	if (psd_calc_tm_define_type(self, "multiply", psd_calc_method_multiply, NULL, 2, 0) == -1) {
+		return -1;
+	}
+	
+	// Initiailze the divide calc type
+	if (psd_calc_tm_define_type(self, "divide", psd_calc_method_divide, NULL, 2, 0) == -1) {
+		return -1;
+	}
+	
+	// Initialize the integrate calc type
+	if (psd_calc_tm_define_type(self, "psd_calc_integrate", psd_calc_method_integrate, NULL, 0, 2) == -1) {
+		return -1;
+	}
+	
+	
+	return 0;
+}
+
+psd_calc_tm_t *psd_calc_tm_create() {
+	
+	// Allocate storage for the new manager object
+	psd_calc_tm_t *tm = malloc(sizeof(psd_calc_tm_t));
+	if (tm == NULL) {
+		return NULL;
+	}
+	
+	// Initialize default members
+	tm->ref_count = 1;
+	
+	// Create a psd_calc_type_list_t object for types, if unsuccessful destroy list and return NULL
+	if ((tm->types = psd_calc_type_list_create()) == NULL) {
+		free(tm);
+		return NULL;
+	}
+	
+	// Create a param_list_tm_t object for param_tm, if unsuccesful destroy list and return NULL
+	if ((tm->param_tm = param_list_tm_create()) == NULL) {
+		psd_calc_tm_dtor(tm);
+		return NULL;
+	}
+	
+	// Initialize the filter type definitions
+	if (psd_calc_tm_init_calc_types(tm) == -1) {
+		psd_calc_tm_dtor(tm);
+		return NULL;
+	}
+	
+	return tm;
+}
+
+psd_calc_tm_t *psd_calc_tm_incref(psd_calc_tm_t *tm) {
+	
+	// Check that tm is not NULL
+	if (tm == NULL) {
+		return NULL;
+	}
+	
+	// Increment the ref_count and return tm
+	tm->ref_count++;
+	return tm;
+}
+
+void psd_calc_tm_decref(psd_calc_tm_t *tm) {
+	
+	// Check that tm is not NULL
+	if (tm == NULL) {
+		return;
+	}
+	
+	// Decrement the ref_count and free tm if ref_count == 0
+	if (--tm->ref_count == 0) {
+		psd_calc_tm_dtor(tm);
+	}
+}
+param_list_tm_t *psd_calc_tm_get_param_tm(const psd_calc_tm_t *tm) {
+	
+	// Check that tm is not NULL
+	if (tm == NULL) {
+		return NULL;
+	}
+	
+	return tm->param_tm;
+}
+
+int psd_calc_tm_define_type(psd_calc_tm_t *tm, const char *name, psd_calc_method_f method, const char *param_typename, size_t input_num, size_t pos_input_num) {
+	
+	// Check that tm, name, & method are not NULL
+	if (tm == NULL || name == NULL || method == NULL) {
+		return -1;
+	}
+	
+	// If param_typename is specified, find the corresponding parameter list type object in tm->param_tm; otherwise, append "params" to the typename and create a new empty parameter list
+	param_list_type_t *param_type;
+	if (param_typename != NULL) {
+		param_type = param_list_tm_search(tm->param_tm, param_typename);
+		if (param_type == NULL) {
+			return -1;
+		}
+	} else {
+		char *new_param_typename;
+		if(asprintf(&new_param_typename, "%s%s", name, "_params") == -1) {
+			return -1;
+		}
+		param_list_type_t *new_param_type = param_list_type_create(new_param_typename);
+		free(new_param_typename);
+		if (new_param_type == NULL) {
+			return -1;
+		}
+		if (param_list_tm_ins_next(tm->param_tm, param_list_tm_last(tm->param_tm), new_param_type) == -1) {
+			param_list_type_decref(new_param_type);
+			return -1;
+		}
+		param_type = new_param_type;
+	}
+	
+	// Create the new type object
+	psd_calc_type_t *newtype = psd_calc_type_create(name, method, param_type, input_num, pos_input_num);
+	if (newtype == NULL) {
+		return -1;
+	}
+	
+	// Generate & add the default operator parameter to the parameter list type object
+	if (param_list_type_add_kvp(param_type, "Operator", PARAM_VALUE_STRING, NULL) == -1) {
+		psd_calc_type_decref(newtype);
+		return -1;
+	}
+	
+	// Generate & add the default input parameters to the parameter list type object
+	int result = 0;
+	for (size_t i = 0; i < input_num; i++) {
+		
+		// Create a key string for the name of the corresponding input
+		char *input_key;
+		if (asprintf(&input_key, "%s%zu", "Input", i + 1) == -1) {
+			result = -1;
+			break;
+		}
+		
+		// Add a new entry to the parameter type definition
+		if (param_list_type_add_kvp(param_type, input_key, PARAM_VALUE_INT, NULL) == -1) {
+			free(input_key);
+			result = -1;
+			break;
+		} else {
+			free(input_key);
+		}
+	}
+	
+	// Check if any errors occured
+	if (result == -1) {
+		psd_calc_type_decref(newtype);
+		return -1;
+	}
+	
+	// Generate & add the default position parameters to the parameter list type object
+	for (size_t i = 0; i < pos_input_num; i++) {
+		
+		// Create a key string for the name of the corresponding position
+		char *position_key;
+		if (asprintf(&position_key, "%s%zu", "Position", i + 1) == -1) {
+			result = -1;
+			break;
+		}
+		
+		// Add a new entry to the parameter type definition
+		if (param_list_type_add_kvp(param_type, position_key, PARAM_VALUE_STRING, NULL) == -1) {
+			free(position_key);
+			result = -1;
+			break;
+		} else {
+			free(position_key);
+		}
+		
+	}
+	
+	// Check if any errors occured
+	if (result == -1) {
+		psd_calc_type_decref(newtype);
+		return -1;
+	}
+	
+	// Add the new type to tm
+	if (psd_calc_type_list_ins_next(tm->types, psd_calc_type_list_last(tm->types), newtype) == -1) {
+		psd_calc_type_decref(newtype);
+		return -1;
+	}
+	
+	return 0;
+}
+
+psd_calc_type_t *psd_calc_tm_search(psd_calc_tm_t *tm, const char *name) {
+	
+	// Check that tm & name are not NULL
+	if (tm == NULL || name == NULL) {
+		return NULL;
+	}
+	
+	// Check to see if the type manager is empty
+	if (psd_calc_type_list_size(tm->types) == 0) {
+		return NULL;
+	}
+	
+	// Step through tm->types and search for a type with the corresponding name
+	psd_calc_type_t *search = NULL;
+	psd_calc_type_list_p *position = psd_calc_type_list_first(tm->types);
+	do {
+		psd_calc_type_t *current = psd_calc_type_list_get_type(position);
+		
+		if (strcmp(current->name, name) == 0) {
+			search = current;
+			break;
+		}
+		
+	} while ((position = psd_calc_type_list_next(position)));
+	
+	return search;
+}
+
+psd_calc_call_list_t *psd_calc_tm_build_call_list(psd_calc_tm_t *tm, param_list_t *procedure, param_list_t *value_inputs, param_list_t *pos_inputs) {
+	
+	// Check that tm, procedure, & pos_inputs are not NULL
+	if (tm == NULL || procedure == NULL || pos_inputs == NULL) {
+		return NULL;
+	}
+	
+	// Check that procedure & pos_inputs are not zero in size
+	if (param_list_size(procedure) == 0 || param_list_size(pos_inputs) == 0) {
+		return NULL;
+	}
+	
+	// Allocate storage for the new call list
+	psd_calc_call_list_t *calclist = psd_calc_call_list_create();
+	if (calclist == NULL) {
+		return NULL;
+	}
+	
+	// Step through the procedure list and build the new call list
+	param_list_p *position = param_list_first(procedure);
+	int result = 0;
+	size_t index = 0;
+	
+	do {
+		// Get the sublist stored at the current position
+		char *subkey;
+		if(asprintf(&subkey, "%zu", index) == -1) {
+			result = -1;
+			break;
+		}
+		param_list_t *sublist = param_list_get_list(procedure, subkey);
+		if (sublist == NULL) {
+			result = -1;
+			break;
+		}
+		free(subkey);
+		
+		// Get the name of the calculation
+		char *name = param_list_get_string(sublist, "Operator");
+		if (name == NULL) {
+			result = -1;
+			break;
+		}
+		
+		// Retrieve the calculation type definition from the type manager
+		psd_calc_type_t *type = psd_calc_tm_search(tm, name);
+		if (type == NULL) {
+			result = -1;
+			break;
+		}
+		
+		// Validate & correct the sublist using the param_type information
+		if (psd_param_list_type_validate_param_list_custom(type->param_type, sublist) != 0) {
+			result = -1;
+			break;
+		}
+		
+		// Create a new calculation call object
+		psd_calc_call_t *call = psd_calc_call_create(type, sublist);
+		if (call == NULL) {
+			result = -1;
+			break;
+		}
+		
+		// If the sublist contains an output reference name, add the string to the call object & to the call list's output_keys
+		char *output_refname;
+		if ((output_refname = param_list_get_string(sublist, "Output")) != NULL) {
+			if(asprintf(&call->output_refname, "%s", output_refname) == -1 || param_list_type_add_kvp(calclist->output_keys, output_refname, PARAM_VALUE_POINTER, NULL)) {
+				psd_calc_call_decref(call);
+				result = -1;
+				break;
+			}
+			
+		}
+		
+		// Connect the calculation call input & position pointers
+		if (strcmp(name, "valueinput") == 0) {
+			// Handle the special case when the calculation is valueinput
+			
+			// Retrieve the lookup string from the value stored in the sublist
+			char *lookup = param_list_get_string(sublist, "Input1");
+			if (lookup == NULL) {
+				psd_calc_call_decref(call);
+				result = -1;
+				break;
+			}
+			
+			// Retrieve the value stored in value_inputs under the key contained in lookup and set it to the call's result
+			double value_input = param_list_get_real(value_inputs, lookup);
+			if (isnan(value_input)) {
+				psd_calc_call_decref(call);
+				result = -1;
+				break;
+			}
+			call->result = value_input;
+			
+		} else {
+			// Handle the normal case for all other calculations
+			
+			// Connect the inputs
+			int input_result = 0;
+			for (size_t i = 0; i < type->input_num; i++) {
+				
+				// Get the index for the previous call that needs to be linked to the current input
+				char *lookup_string;
+				if (asprintf(&lookup_string, "Input%zu", i + 1) == -1) {
+					input_result = -1;
+					break;
+				}
+				int err;
+				size_t prev_call_index = param_list_get_int(sublist, lookup_string, &err);
+				free(lookup_string);
+				if (err == -1) {
+					input_result = -1;
+					break;
+				}
+				
+				// Retrieve the result from the previous call & link it to the current input
+				psd_calc_call_t *prev_call = psd_calc_call_list_get_call_for_index(calclist, prev_call_index);
+				if (prev_call == NULL) {
+					input_result = -1;
+					break;
+				}
+				*(call->inputs + i) = &prev_call->result;
+			}
+			
+			// Check if any errors occured within the for loop
+			if (input_result == -1) {
+				psd_calc_call_decref(call);
+				result = -1;
+				break;
+			}
+			
+			// Connect the positions
+			int pos_input_result = 0;
+			for (size_t i = 0; i < type->pos_input_num; i++) {
+				
+				// Get the lookup string for the entry in pos_inputs that needs to be linked to the current position pointer
+				char *lookup_key;
+				if (asprintf(&lookup_key, "Position%zu", i + 1) == -1) {
+					pos_input_result = -1;
+					break;
+				}
+				char *lookup = param_list_get_string(sublist, lookup_key);
+				free(lookup_key);
+				if (lookup == NULL) {
+					pos_input_result = -1;
+					break;
+				}
+				
+				// Retrieve the pointer value stored in pos_inputs under the key contained in lookup and link it to the current position pointer
+				int err;
+				point_list_p *pos_input = (point_list_p *) param_list_get_pointer(pos_inputs, lookup, &err);
+				if (err == -1) {
+					pos_input_result = -1;
+					break;
+				}
+				*(call->positions + i) = pos_input;
+				
+			}
+			
+			// Check if any errors occured within the for loop
+			if (pos_input_result == -1) {
+				psd_calc_call_decref(call);
+				result = -1;
+				break;
+			}
+			
+		}
+		
+		// Add the call to the call list
+		if (psd_calc_call_list_ins_next(calclist, psd_calc_call_list_last(calclist), call) == -1) {
+			psd_calc_call_decref(call);
+			result = -1;
+			break;
+		}
+
+		// Increment the index
+		index++;
+		
+	}  while ((position = param_list_next(position)));
+	
+	// Check to see if any error occured
+	if (result == -1) {
+		psd_calc_call_list_decref(calclist);
+		return NULL;
+	}
+	
+	return calclist;
+}
+
 
 
 

@@ -125,6 +125,9 @@ point_list_t *pulse_fix_bad_time_axis_new(const point_list_t *data, double steps
 	return fixed;
 }
 
+
+/***** Pulse Filter Function Definitions *****/
+
 point_list_t *pulse_moving_window_average(point_list_t *data, size_t wsize) {
 	
 	// Check that data is not NULL or of zero size
@@ -872,6 +875,125 @@ point_list_t *pulse_generate_function_for_existing(const point_list_t *data, siz
 	
 	return new;
 }
+
+
+/***** Pulse Trigger Function Definitions *****/
+
+point_list_p *pulse_trigger_leading_edge(point_list_p *position, double threshold) {
+	
+	// Check that position is not NULL
+	if (position == NULL) {
+		return NULL;
+	}
+	
+	// Starting at position, find the first point whose y-value is greater than threshold
+	do {
+		point_t *point = point_list_get_point(position);
+		
+		if (point_get_y(point) > threshold) {
+			break;
+		}
+		
+	} while ((position = point_list_next(position)));
+	
+	return position;
+}
+
+point_list_p *pulse_trigger_falling_edge(point_list_p *position, double threshold) {
+	
+	// Check that position is not NULL
+	if (position == NULL) {
+		return NULL;
+	}
+	
+	// Starting at position, find the first point whose y-value is less than threshold
+	do {
+		point_t *point = point_list_get_point(position);
+		
+		if (point_get_y(point) < threshold) {
+			break;
+		}
+		
+	} while ((position = point_list_next(position)));
+	
+	return position;
+}
+
+point_list_p *pulse_trigger_zero_crossing(point_list_p *position) {
+	
+	// Check that position is not NULL
+	if (position == NULL) {
+		return NULL;
+	}
+	
+	// Get the sign value of the initial point
+	point_t *initial = point_list_get_point(position);
+	bool initial_is_negative = signbit(point_get_y(initial)) ? true : false;
+	//bool initial_is_negative = point_get_y(initial) <= 0 ? true : false;
+	
+	// Starting at position, find the first point where the sign of the y-value changes
+	
+	do {
+		point_t *point = point_list_get_point(position);
+		
+		bool point_is_negative = signbit(point_get_y(point)) ? true : false;
+		//bool point_is_negative = point_get_y(point) <= 0 ? true : false;
+		
+		if (point_is_negative != initial_is_negative) {
+			break;
+		}
+		
+	} while ((position = point_list_next(position)));
+	
+	return position;
+}
+
+point_list_p *pulse_trigger_continue_n_points(point_list_p *position, size_t n) {
+	
+	while (n-- > 0) {
+		
+		// Check that position is not NULL
+		if (position == NULL) {
+			return NULL;
+		}
+		
+		position = point_list_next(position);
+	}
+	
+	return position;
+}
+
+
+/***** Pulse Calculation Function Definitions *****/
+
+double pulse_calc_integrate(point_list_p *position, point_list_p *end) {
+	
+	// Check that position is not NULL
+	if (position == NULL) {
+		return NAN;
+	}
+	
+	// Get the x & y-values at the starting position before starting the loop
+	double x_start = point_list_get_point_x(position);
+	double y_sum = point_list_get_point_y(position);
+	
+	double x_end;
+	
+	while ((position = point_list_next(position)) != end) {
+		
+		// Check if the end of the list was reached before finding end
+		if (position == NULL) {
+			return NAN;
+		}
+		
+		x_end = point_list_get_point_x(position);
+		y_sum += point_list_get_point_y(position);
+		
+	}
+	
+	return y_sum / (x_end - x_start);
+}
+
 
 
 /***** Trigger Object & Function Definitions *****/

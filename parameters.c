@@ -595,24 +595,28 @@ param_list_t *param_list_get_list(const param_list_t *list, const char *key) {
 	return (param_list_t *) param_get_value(search);
 }
 
-void *param_list_get_pointer(const param_list_t *list, const char *key) {
+void *param_list_get_pointer(const param_list_t *list, const char *key, int *err) {
 	
 	// Check that NULL was not passed for list or key
 	if (list == NULL || key == NULL) {
+		if (err) { *err = -1; }
 		return NULL;
 	}
 	
 	// Search the list for the parameter corresponding to key
 	param_t *search = param_list_get_param_for_key(list, key);
 	if (search == NULL) {
+		if (err) { *err = -1; }
 		return NULL;
 	}
 	
 	// Check that the paraneter is of type PARAM_VALUE_POINTER
 	if (param_type(search) != PARAM_VALUE_POINTER) {
+		if (err) { *err = -1; }
 		return NULL;
 	}
 	
+	if (err) { *err = 0; }
 	return *(void **) param_get_value(search);
 }
 

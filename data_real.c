@@ -177,6 +177,34 @@ double point_list_get_point_y(const point_list_p *pp) {
 	return ((point_t *) llist_data(element))->y;
 }
 
+int point_list_get_index_of_position(point_list_t *list, point_list_p *search) {
+	
+	// Check that list and search are not NULL
+	if (list == NULL || search == NULL) {
+		return -1;
+	}
+	
+	// Check that the first entry is not search
+	int index = 0;
+	point_list_p *position = point_list_first(list);
+	if (position == search) {
+		return index;
+	}
+	
+	// Step through the list to find search
+	while ((position = point_list_next(position)) != search) {
+		
+		// Check if the endo of the list was reached before search was found
+		if (position == NULL) {
+			return -1;
+		}
+		
+		index++;
+	}
+	
+	return index;
+}
+
 double *point_list_x_array(const point_list_t *list) {
     unsigned int listsize = point_list_size(list);
     

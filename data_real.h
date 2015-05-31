@@ -77,6 +77,8 @@ double point_list_get_point_x(const point_list_p *pp);
 
 double point_list_get_point_y(const point_list_p *pp);
 
+int point_list_get_index_of_position(point_list_t *list, point_list_p *search);
+
 double *point_list_x_array(const point_list_t *list);
 
 double *point_list_y_array(const point_list_t *list);
