@@ -1473,10 +1473,11 @@ struct psd_trigger_type_t {
 	char *name;
 	psd_trigger_method_f method;
 	param_list_type_t *param_type;
+	size_t data_num;
 	size_t ref_count;
 };
 
-psd_trigger_type_t *psd_trigger_type_create(const char *name, psd_trigger_method_f method, param_list_type_t *param_type) {
+psd_trigger_type_t *psd_trigger_type_create(const char *name, psd_trigger_method_f method, param_list_type_t *param_type, size_t data_num) {
 	
 	// Check that name, method, & param_type are not NULL
 	if (name == NULL || method == NULL || param_type == NULL) {
@@ -1489,6 +1490,7 @@ psd_trigger_type_t *psd_trigger_type_create(const char *name, psd_trigger_method
 	// Initialize default members
 	type->method = method;
 	type->param_type = param_list_type_incref(param_type);
+	type->data_num = 1 + data_num;
 	type->ref_count = 1;
 	
 	// Allocate storage for name & copy the string
@@ -1540,21 +1542,54 @@ void psd_trigger_type_decref(psd_trigger_type_t *type) {
 
 /***** Pulse Trigger Method Function Definintions *****/
 
-static int psd_trigger_method_datainput(param_list_t *params, point_list_t *data, point_list_p **begin, point_list_p **end) {
+static int psd_trigger_method_datainput(param_list_t *params, point_list_t **data, point_list_p **begin, point_list_p **end) {
 	
 	// This function does nothing
 	
 	return 0;
 }
 
-static int psd_trigger_method_end(param_list_t *params, point_list_t *data, point_list_p **begin, point_list_p **end) {
+static int psd_trigger_method_switchdata(param_list_t *params, point_list_t **data, point_list_p **begin, point_list_p **end) {
+	
+	// Check that begin is not pointing to NULL
+	if (*begin == NULL) {
+		*end = NULL;
+		return 0;
+	}
+	
+	// Get the x-value that begin is pointing to
+	double xval = point_list_get_point_x(*begin);
+	
+	// Find the corresponding position in the list contained at data[1];
+	if ((*end = pulse_get_point_for_xval(*(data + 1), xval)) == NULL) {
+		return -1;
+	}
+	
+	return 0;
+}
+
+static int psd_trigger_method_continue_n_points(param_list_t *params, point_list_t **data, point_list_p **begin, point_list_p **end) {
+	
+	// Get the n parameter from the parameter list
+	int err;
+	size_t n = param_list_get_int(params, "n", &err);
+	if (err == -1) {
+		return -1;
+	}
+	
+	*end = pulse_trigger_continue_n_points(*begin, n);
+	
+	return 0;
+}
+
+static int psd_trigger_method_end(param_list_t *params, point_list_t **data, point_list_p **begin, point_list_p **end) {
 	
 	*end = NULL;
 	
 	return 0;
 }
 
-static int psd_trigger_method_leading_edge(param_list_t *params, point_list_t *data, point_list_p **begin, point_list_p **end) {
+static int psd_trigger_method_leading_edge(param_list_t *params, point_list_t **data, point_list_p **begin, point_list_p **end) {
 	
 	// Get the threshold parameter from the parameter list
 	double threshold = param_list_get_real(params, "threshold");
@@ -1567,24 +1602,28 @@ static int psd_trigger_method_leading_edge(param_list_t *params, point_list_t *d
 	return 0;
 }
 
-static int psd_trigger_method_falling_edge(param_list_t *params, point_list_t *data, point_list_p **begin, point_list_p **end) {
+static int psd_trigger_method_falling_edge(param_list_t *params, point_list_t **data, point_list_p **begin, point_list_p **end) {
 	
 	
-	/***** THIS FUNCTION IS INCOMPLETE! *****/
-	*end = *begin;
+	// Get the threshold parameter from the parameter list
+	double threshold = param_list_get_real(params, "threshold");
+	if (isnan(threshold)) {
+		return -1;
+	}
 	
+	*end = pulse_trigger_falling_edge(*begin, threshold);
 	
 	return 0;
 }
 
-static int psd_trigger_method_zero_crossing(param_list_t *params, point_list_t *data, point_list_p **begin, point_list_p **end) {
+static int psd_trigger_method_zero_crossing(param_list_t *params, point_list_t **data, point_list_p **begin, point_list_p **end) {
 	
 	*end = pulse_trigger_zero_crossing(*begin);
 	
 	return 0;
 }
 
-static int psd_trigger_method_slope(param_list_t *params, point_list_t *data, point_list_p **begin, point_list_p **end) {
+static int psd_trigger_method_slope(param_list_t *params, point_list_t **data, point_list_p **begin, point_list_p **end) {
 	
 	
 	/***** THIS FUNCTION IS INCOMPLETE! *****/
@@ -1694,7 +1733,7 @@ psd_trigger_type_t *psd_trigger_type_list_get_type(psd_trigger_type_list_p *posi
 struct psd_trigger_call_t {
 	psd_trigger_type_t *type;
 	param_list_t *params;
-	point_list_t *data;
+	point_list_t **data;
 	point_list_p **begin;
 	point_list_p *end;
 	char *output_refname;
@@ -1708,9 +1747,12 @@ static void psd_trigger_call_dtor(void *self_) {
 	if (self != NULL) {
 		psd_trigger_type_decref(self->type);
 		param_list_decref(self->params);
-		if (self->data != NULL) {
-			point_list_decref(self->data);
+		
+		for (size_t i = 0; i < self->type->data_num; i++) {
+			point_list_decref(*(self->data + i));
 		}
+		free(self->data);
+		
 		free(self->output_refname);
 		free(self);
 	}
@@ -1734,6 +1776,15 @@ psd_trigger_call_t *psd_trigger_call_create(psd_trigger_type_t *type, param_list
 	call->end = NULL;
 	call->output_refname = NULL;
 	call->ref_count = 1;
+	
+	// Allocate storgae for & initiailze the data list
+	if ((call->data = malloc(type->data_num * sizeof(point_list_t *))) == NULL) {
+		psd_trigger_call_dtor(call);
+		return NULL;
+	}
+	for (size_t i = 0; i < type->data_num; i++) {
+		*(call->data + i) = NULL;
+	}
 	
 	return call;
 }
@@ -2043,7 +2094,7 @@ static void psd_trigger_tm_dtor(psd_trigger_tm_t *self) {
 static int psd_trigger_tm_init_trigger_types(psd_trigger_tm_t *self) {
 	
 	// Initialize the special datainput trigger
-	if (psd_trigger_tm_define_type(self, "datainput", psd_trigger_method_datainput, NULL) == -1) {
+	if (psd_trigger_tm_define_type(self, "datainput", psd_trigger_method_datainput, NULL, 0) == -1) {
 		return -1;
 	}
 	param_list_type_t *type = param_list_tm_search(self->param_tm, "datainput_params");
@@ -2051,8 +2102,24 @@ static int psd_trigger_tm_init_trigger_types(psd_trigger_tm_t *self) {
 		return -1;
 	}
 	
+	// Initialize the switchdata trigger
+	if (param_list_tm_define_type(self->param_tm, "switchdata_params", "Data1", PARAM_VALUE_STRING, NULL) == -1) {
+		return -1;
+	}
+	if (psd_trigger_tm_define_type(self, "switchdata", psd_trigger_method_switchdata, "switchdata_params", 1) == -1) {
+		return -1;
+	}
+	
+	// Initiailze the continue_n_points trigger
+	if (param_list_tm_define_type(self->param_tm, "psd_trigger_continue_n_points_params", "n", PARAM_VALUE_INT, NULL) == -1) {
+		return -1;
+	}
+	if (psd_trigger_tm_define_type(self, "psd_trigger_continue_n_points", psd_trigger_method_continue_n_points, "psd_trigger_continue_n_points_params", 0) == -1) {
+		return -1;
+	}
+	
 	// Initialize the end trigger
-	if (psd_trigger_tm_define_type(self, "psd_trigger_end", psd_trigger_method_end, NULL) == -1) {
+	if (psd_trigger_tm_define_type(self, "psd_trigger_end", psd_trigger_method_end, NULL, 0) == -1) {
 		return -1;
 	}
 	
@@ -2060,7 +2127,7 @@ static int psd_trigger_tm_init_trigger_types(psd_trigger_tm_t *self) {
 	if (param_list_tm_define_type(self->param_tm, "psd_trigger_leading_edge_params", "threshold", PARAM_VALUE_REAL, NULL) == -1) {
 		return -1;
 	}
-	if (psd_trigger_tm_define_type(self, "psd_trigger_leading_edge", psd_trigger_method_leading_edge, "psd_trigger_leading_edge_params") == -1) {
+	if (psd_trigger_tm_define_type(self, "psd_trigger_leading_edge", psd_trigger_method_leading_edge, "psd_trigger_leading_edge_params", 0) == -1) {
 		return -1;
 	}
 	
@@ -2068,12 +2135,12 @@ static int psd_trigger_tm_init_trigger_types(psd_trigger_tm_t *self) {
 	if (param_list_tm_define_type(self->param_tm, "psd_trigger_falling_edge_params", "threshold", PARAM_VALUE_REAL, NULL) == -1) {
 		return -1;
 	}
-	if (psd_trigger_tm_define_type(self, "psd_trigger_falling_edge", psd_trigger_method_falling_edge, "psd_trigger_falling_edge_params") == -1) {
+	if (psd_trigger_tm_define_type(self, "psd_trigger_falling_edge", psd_trigger_method_falling_edge, "psd_trigger_falling_edge_params", 0) == -1) {
 		return -1;
 	}
 	
 	// Initiailze the zero crossing trigger
-	if (psd_trigger_tm_define_type(self, "psd_trigger_zero_crossing", psd_trigger_method_zero_crossing, NULL) == -1) {
+	if (psd_trigger_tm_define_type(self, "psd_trigger_zero_crossing", psd_trigger_method_zero_crossing, NULL, 0) == -1) {
 		return -1;
 	}
 	
@@ -2081,7 +2148,7 @@ static int psd_trigger_tm_init_trigger_types(psd_trigger_tm_t *self) {
 	if (param_list_tm_define_type(self->param_tm, "psd_trigger_slope_params", "slope", PARAM_VALUE_REAL, NULL) == -1) {
 		return -1;
 	}
-	if (psd_trigger_tm_define_type(self, "psd_trigger_slope", psd_trigger_method_slope, "psd_trigger_slope_params") == -1) {
+	if (psd_trigger_tm_define_type(self, "psd_trigger_slope", psd_trigger_method_slope, "psd_trigger_slope_params", 0) == -1) {
 		return -1;
 	}
 	
@@ -2157,7 +2224,7 @@ param_list_tm_t *psd_trigger_tm_get_param_tm(const psd_trigger_tm_t *tm) {
 	return tm->param_tm;
 }
 
-int psd_trigger_tm_define_type(psd_trigger_tm_t *tm, const char *name, psd_trigger_method_f method, const char *param_typename) {
+int psd_trigger_tm_define_type(psd_trigger_tm_t *tm, const char *name, psd_trigger_method_f method, const char *param_typename, size_t data_num) {
 	
 	// Check that tm, name, & method are not NULL
 	if (tm == NULL || name == NULL || method == NULL) {
@@ -2189,7 +2256,7 @@ int psd_trigger_tm_define_type(psd_trigger_tm_t *tm, const char *name, psd_trigg
 	}
 	
 	// Create the new type object
-	psd_trigger_type_t *newtype = psd_trigger_type_create(name, method, param_type);
+	psd_trigger_type_t *newtype = psd_trigger_type_create(name, method, param_type, data_num);
 	if (newtype == NULL) {
 		return -1;
 	}
@@ -2343,7 +2410,7 @@ psd_trigger_call_list_t *psd_trigger_tm_build_call_list(psd_trigger_tm_t *tm, pa
 			}
 			
 			// Connect the data and end pointers
-			call->data = point_list_incref(data_input);
+			*call->data = point_list_incref(data_input);
 			call->end = point_list_first(data_input);
 			
 		} else {
@@ -2366,8 +2433,47 @@ psd_trigger_call_list_t *psd_trigger_tm_build_call_list(psd_trigger_tm_t *tm, pa
 				}
 			
 			// Connect the data & begin pointers using prev_call
-			call->data = point_list_incref(prev_call->data);
+			*call->data = point_list_incref(*prev_call->data);
 			call->begin = &prev_call->end;
+		
+			
+			// Connect any other data pointers if needed
+			
+			int data_result = 0;
+			
+			for (size_t i = 1; i < type->data_num; i++) {
+				
+				// Get the lookup string for the entry in data_inputs that needs to be linked to the current data pointer
+				char *lookup_key;
+				if (asprintf(&lookup_key, "Data%zu", i) == -1) {
+					data_result = -1;
+					break;
+				}
+				char *lookup = param_list_get_string(sublist, lookup_key);
+				free(lookup_key);
+				if (lookup == NULL) {
+					data_result = -1;
+					break;
+				}
+				
+				// Retrieve the pointer value stored in data_inputs under the key contained in lookup and link it to the current data pointer
+				int err;
+				point_list_t *data_input = (point_list_t *) param_list_get_pointer(data_inputs, lookup, &err);
+				if (err == -1) {
+					data_result = -1;
+					break;
+				}
+				*(call->data + i) = point_list_incref(data_input);
+				
+			}
+			
+			// Check if any errors occured within the for loop
+			if (data_result == -1) {
+				psd_trigger_call_decref(call);
+				result = -1;
+				break;
+			}
+			
 			
 		}
 

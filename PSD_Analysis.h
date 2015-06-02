@@ -147,9 +147,9 @@ psd_filter_call_list_t *psd_filter_tm_build_call_list(psd_filter_tm_t *tm, param
 
 typedef struct psd_trigger_type_t psd_trigger_type_t;
 
-typedef int (*psd_trigger_method_f)(param_list_t *params, point_list_t *data, point_list_p **begin, point_list_p **end);
+typedef int (*psd_trigger_method_f)(param_list_t *params, point_list_t **data, point_list_p **begin, point_list_p **end);
 
-psd_trigger_type_t *psd_trigger_type_create(const char *name, psd_trigger_method_f method, param_list_type_t *param_type);
+psd_trigger_type_t *psd_trigger_type_create(const char *name, psd_trigger_method_f method, param_list_type_t *param_type, size_t data_num);
 
 psd_trigger_type_t *psd_trigger_type_incref(psd_trigger_type_t *type);
 
@@ -247,7 +247,7 @@ void psd_trigger_tm_decref(psd_trigger_tm_t *tm);
 
 param_list_tm_t *psd_trigger_tm_get_param_tm(const psd_trigger_tm_t *tm);
 
-int psd_trigger_tm_define_type(psd_trigger_tm_t *tm, const char *name, psd_trigger_method_f method, const char *param_typename);
+int psd_trigger_tm_define_type(psd_trigger_tm_t *tm, const char *name, psd_trigger_method_f method, const char *param_typename, size_t data_num);
 
 psd_trigger_type_t *psd_trigger_tm_search(psd_trigger_tm_t *tm, const char *name);
 

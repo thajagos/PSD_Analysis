@@ -18,6 +18,8 @@ point_list_t *pulse_fix_bad_time_axis(point_list_t *data, double stepsize, size_
 
 point_list_t *pulse_fix_bad_time_axis_new(const point_list_t *data, double stepsize, size_t zero_offset);
 
+point_list_p *pulse_get_point_for_xval(const point_list_t *list, double xval);
+
 
 /***** Pulse Filter Function Declarations *****/
 

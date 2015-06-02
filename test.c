@@ -145,7 +145,7 @@ int main(int argc, char **argv) {
 	int trig_result = psd_trigger_call_list_exec(trig_call_list, &trig_output_params);
 	if (trig_result == 0) {
 		printf("Trigger call list sucessfully executed!\n");
-		psd_trigger_call_list_print_calls(trig_call_list, stdout);
+		//psd_trigger_call_list_print_calls(trig_call_list, stdout);
 		//printf("Size of trig_output_params is: %zu\n", param_list_size(trig_output_params));
 		//printf("Value of trig_call_list->output_keys is:\n");
 		//param_list_type_print_kvps(psd_trigger_call_list_get_output_keys(trig_call_list), stdout);
@@ -193,13 +193,13 @@ int main(int argc, char **argv) {
 	
 	
 	
-	//point_list_t *output1 = (point_list_t *) param_list_get_pointer(output_params, "step_4_out");
+	point_list_t *output1 = (point_list_t *) param_list_get_pointer(output_params, "step_4_out", NULL);
 	
 	// Plot the point list
 	//point_list_plot_t *plot = point_list_plot_create(data1);
-	point_list_plot_t *plot = point_list_plot_create(processed);
-	//point_list_plot_t *plot = point_list_plot_create(output1);
-	point_list_p *crosshair = param_list_get_pointer(trig_output_params, "peak", NULL);
+	//point_list_plot_t *plot = point_list_plot_create(processed);
+	point_list_plot_t *plot = point_list_plot_create(output1);
+	point_list_p *crosshair = param_list_get_pointer(trig_output_params, "slow_start", NULL);
 	point_list_plot_draw_crosshair(plot, point_list_get_point_x(crosshair), point_list_get_point_y(crosshair), 0.025);
 	point_list_plot_refresh(plot);
 	point_list_plot_decref(plot);

@@ -125,6 +125,31 @@ point_list_t *pulse_fix_bad_time_axis_new(const point_list_t *data, double steps
 	return fixed;
 }
 
+point_list_p *pulse_get_point_for_xval(const point_list_t *list, double xval) {
+	
+	// Check that list is not NULL
+	if (list == NULL) {
+		return NULL;
+	}
+	
+	// Check that the size of list is not zero
+	if (point_list_size(list) == 0) {
+		return NULL;
+	}
+	
+	// Step through list to find the point corresponding to xval
+	point_list_p *position = point_list_first(list);
+	do {
+		
+		if (point_list_get_point_x(position) == xval) {
+			break;
+		}
+
+	} while ((position = point_list_next(position)));
+	
+	return position;
+}
+
 
 /***** Pulse Filter Function Definitions *****/
 
