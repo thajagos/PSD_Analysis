@@ -2613,9 +2613,23 @@ static int psd_calc_method_divide(param_list_t *params, double **inputs, point_l
 	return 0;
 }
 
+static int psd_calc_method_average(param_list_t *params, double **inputs, point_list_p **positions, double *result) {
+	
+	*result = pulse_calc_average(*(positions), *(positions + 1));
+	
+	return 0;
+}
+
 static int psd_calc_method_integrate(param_list_t *params, double **inputs, point_list_p **positions, double *result) {
 	
 	*result = pulse_calc_integrate(*(positions), *(positions + 1));
+	
+	return 0;
+}
+
+static int psd_calc_method_integrate_over_baseline(param_list_t *params, double **inputs, point_list_p **positions, double *result) {
+	
+	*result = pulse_calc_integrate_over_baseline(*(positions), *(positions + 1), **inputs);
 	
 	return 0;
 }
@@ -3126,8 +3140,18 @@ static int psd_calc_tm_init_calc_types(psd_calc_tm_t *self) {
 		return -1;
 	}
 	
+	// Initialize the average calc type
+	if (psd_calc_tm_define_type(self, "psd_calc_average", psd_calc_method_average, NULL, 0, 2) == -1) {
+		return -1;
+	}
+	
 	// Initialize the integrate calc type
 	if (psd_calc_tm_define_type(self, "psd_calc_integrate", psd_calc_method_integrate, NULL, 0, 2) == -1) {
+		return -1;
+	}
+	
+	// Initialize the integrate over baseline calc type
+	if (psd_calc_tm_define_type(self, "psd_calc_integrate_over_baseline", psd_calc_method_integrate_over_baseline, NULL, 1, 2) == -1) {
 		return -1;
 	}
 	

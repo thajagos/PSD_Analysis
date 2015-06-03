@@ -991,6 +991,32 @@ point_list_p *pulse_trigger_continue_n_points(point_list_p *position, size_t n) 
 
 /***** Pulse Calculation Function Definitions *****/
 
+double pulse_calc_average(point_list_p *position, point_list_p *end) {
+	
+	// Check that position is not NULL
+	if (position == NULL) {
+		return NAN;
+	}
+	
+	double y_sum = point_list_get_point_y(position);
+	
+	size_t n = 1;
+	
+	while ((position = point_list_next(position)) != end) {
+		
+		// Check if the end of the list was reached before finding end
+		if (position == NULL) {
+			return NAN;
+		}
+		
+		y_sum += point_list_get_point_y(position);
+		n++;
+		
+	}
+	
+	return y_sum / n;
+}
+
 double pulse_calc_integrate(point_list_p *position, point_list_p *end) {
 	
 	// Check that position is not NULL
@@ -1013,6 +1039,34 @@ double pulse_calc_integrate(point_list_p *position, point_list_p *end) {
 		
 		x_end = point_list_get_point_x(position);
 		y_sum += point_list_get_point_y(position);
+		
+	}
+	
+	return y_sum / (x_end - x_start);
+}
+
+double pulse_calc_integrate_over_baseline(point_list_p *position, point_list_p *end, double baseline) {
+	
+	// Check that position is not NULL'
+	if (position == NULL) {
+		return NAN;
+	}
+	
+	// Get the x & y-values at the starting position before starting the loop
+	double x_start = point_list_get_point_x(position);
+	double y_sum = point_list_get_point_y(position);
+	
+	double x_end;
+	
+	while ((position = point_list_next(position)) != end) {
+		
+		// Check if the end of the list was reached before finding end
+		if (position == NULL) {
+			return NAN;
+		}
+		
+		x_end = point_list_get_point_x(position);
+		y_sum += (point_list_get_point_y(position) - baseline);
 		
 	}
 	

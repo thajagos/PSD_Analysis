@@ -77,7 +77,11 @@ point_list_p *pulse_trigger_continue_n_points(point_list_p *position, size_t n);
 
 /***** Pulse Calculation Function Declarations *****/
 
+double pulse_calc_average(point_list_p *position, point_list_p *end);
+
 double pulse_calc_integrate(point_list_p *position, point_list_p *end);
+
+double pulse_calc_integrate_over_baseline(point_list_p *position, point_list_p *end, double baseline);
 
 double pulse_calc_find_ymax(point_list_p *position, point_list_p *end);
 
