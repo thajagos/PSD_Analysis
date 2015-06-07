@@ -1745,12 +1745,14 @@ static void psd_trigger_call_dtor(void *self_) {
 	psd_trigger_call_t *self = (psd_trigger_call_t *) self_;
 	
 	if (self != NULL) {
-		psd_trigger_type_decref(self->type);
-		param_list_decref(self->params);
 		
 		for (size_t i = 0; i < self->type->data_num; i++) {
 			point_list_decref(*(self->data + i));
 		}
+		
+		psd_trigger_type_decref(self->type);
+		param_list_decref(self->params);
+		
 		free(self->data);
 		
 		free(self->output_refname);

@@ -739,7 +739,7 @@ fm_reflist_p *fm_reflist_last(const fm_reflist_t *list) {
 
 int fm_reflist_ins_next(fm_reflist_t *list, fm_reflist_p *position, fm_fileref_t *file) {
 	llist_element_t *element = (llist_element_t *) position;
-	return llist_ins_next(list->files, element, file);
+	return llist_ins_next(list->files, element, fm_fileref_incref(file));
 }
 
 int fm_reflist_rem_next(fm_reflist_t *list, fm_reflist_p *position, fm_reflist_t **file) {

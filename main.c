@@ -1,116 +1,237 @@
+#define _GNU_SOURCE
+
+#include <dirent.h>
+#include <errno.h>
+#include <getopt.h>
+#include <libgen.h>
+#include <limits.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
 
-#include "csv_file.h"
-#include "math.h"	// NEEDED FOR powerfunc DEFINITION
-#include "plot.h"
 #include "PSD_Analysis.h"
-#include "pulse.h"
 
-double powerfunc(double x, size_t n, va_list ap) {
-	// Get the power parameter from the variable argument list
-	double power1 = va_arg(ap, double);
-	double power2 = va_arg(ap, double);
-	
-	return pow(x, power1) + pow(x, power2);
-}
+#include "filemanager.h"
+#include "parameters.h"
+#include "plot.h"
 
-double expfunc(double x, size_t n, va_list ap) {
-	// Get the coefficient parameter from the variable argument list
-	double lincoeff = va_arg(ap, double);
-	double expcoeff = va_arg(ap, double);
+void fatal_err(const char *format, ...) {
+	// Print error message to stderr and call exit
+	va_list ap;
+	va_start(ap, format);
+	vfprintf(stderr, format, ap);
+	va_end(ap);
 	
-	return lincoeff * exp(expcoeff * x);
+	exit(EXIT_FAILURE);
 }
 
 int main(int argc, char **argv) {
 	
-	// Open csv file for pulse data
-	point_list_t *pulse = load_badpulse_csv_to_point_list("PR1_001.csv", ",");
-	if (pulse == NULL) {
-		printf("Load failure\n");
-		return EXIT_FAILURE;
+	/***** Parse the command line options *****/
+	
+	// Initialize option flags
+	static int verbose_flag = 0;
+	static int opt_dir_flag = 0;
+	static int datafile_endindex_flag = 0;
+	
+	// Declare option values
+	char *opt_dir_name;
+	
+	// Declare default values that may be overidden by a command line option
+	char *data_basename = "data";
+	long datafile_startindex = 1;
+	long datafile_endindex = LONG_MAX;
+	char *datafile_extension = ".txt";
+	
+	// Initialize long options
+	static struct option long_options[] = {
+		{"verbose", no_argument, &verbose_flag, 1},
+		{"data-directory", required_argument, NULL, 'd'},
+		{"data-name", required_argument, NULL, 'n'},
+		{"data-start", required_argument, NULL, 's'},
+		{"data-end", required_argument, NULL, 'e'},
+		{"data-extension", required_argument, NULL, 'x'},
+		{0, 0, 0, 0}
+	};
+	
+	int c, error = 0;
+	int option_index = 0;
+	while ((c = getopt_long(argc, argv, "vd:n:s:e:x:", long_options, &option_index)) != -1) {
+		switch (c) {
+			case 'v': {
+				verbose_flag = 1;
+				break;
+			}
+			case 'd': {
+				opt_dir_flag = 1;
+				opt_dir_name = optarg;
+				break;
+			}
+			case 'n': {
+				data_basename = optarg;
+				break;
+			}
+			case 's': {
+				// Convert the string arguement
+				errno = 0;
+				char *endptr;
+				datafile_startindex = strtol(optarg, &endptr, 10);
+				if (*endptr != '\0') {
+					fatal_err("%s: Error: invalid value of start index\n", argv[0]);
+				} else if (errno != 0) {
+					fatal_err("%s: Error: value of start index is out of range\n", argv[0]);
+				}
+				break;
+			}
+			case 'e': {
+				datafile_endindex_flag = 1;
+				// Convert the string arguement
+				errno = 0;
+				char *endptr;
+				datafile_endindex = strtol(optarg, &endptr, 10);
+				if (*endptr != '\0') {
+					fatal_err("%s: Error: invalid value of end index\n", argv[0]);
+				} else if (errno != 0) {
+					fatal_err("%s: Error: value of end index is out of range\n", argv[0]);
+				}
+				break;
+			}
+			case 'x': {
+				datafile_extension = optarg;
+			}
+			case '?':
+				error = -1;
+				break;
+		}
+	}
+	// Check if any errors occured during the parsing
+	if (error == -1) {
+		fatal_err("");
+	} else {
+		if (verbose_flag) {
+			fprintf(stderr, "%s: command line options(s) succesfully parsed\n", argv[0]);
+		}
 	}
 	
-	// Apply n moving averages to pulse
-	for (int i = 0, n = 3; i < n; i++) {
-		pulse_moving_window_average(pulse, 5);
+	
+	/***** Set up all the neccesary manager types *****/
+	
+	// Initialize the file manager object
+	fm_manager_t *filemanager = fm_manager_create();
+	if (filemanager == NULL) {
+		fatal_err("%s: Error: error during creation of file manager\n", argv[0]);
+	}
+	// Initialize the parameter list type manager
+	param_list_tm_t *param_tm = param_list_tm_create();
+	if (param_tm == NULL) {
+		fatal_err("%s: Error: error during creation of parameter list type manager\n", argv[0]);
+	}
+	// Initialize the psd_filter type manager
+	psd_filter_tm_t *filtermanager = psd_filter_tm_create();
+	if (filtermanager == NULL) {
+		fatal_err("%s: Error: error during creation of filter type manager\n", argv[0]);
+	}
+	// Initialize the psd_trigger type manager
+	psd_trigger_tm_t *triggermanager = psd_trigger_tm_create();
+	if (triggermanager == NULL) {
+		fatal_err("%s: Error: error during creation of trigger type manager\n", argv[0]);
+	}
+	// Initialize the psd_calc type manager
+	psd_calc_tm_t *calcmanager = psd_calc_tm_create();
+	if (calcmanager == NULL) {
+		fatal_err("%s: Error: error during creation of calculation type manager\n", argv[0]);
 	}
 	
-	/*
-	// Output processed pulse data to stdout
-	csv_file_t *output = point_list_to_csv(pulse);
-	csv_file_dumpf(output, stdout);
-	*/
-	
-	// Create plot for pulse
-	point_list_plot_t *pulse_plot = point_list_plot_create(pulse);
-	//point_list_plot_set_xmargin(pulse_plot, 0.05);
-	point_list_plot_set_ymargin(pulse_plot, 0.05);
-	point_list_plot_refresh(pulse_plot);
-	
-	// Process trigger for pulse
-	pulse_trig_t *trigger;
-	if (pulse_trig_leading_edge(pulse, &trigger, 0.05) == 1) {
-		printf("Trigger found for pulse\n");
-	}
-	
-	// Draw trigger data onto pulse_plot
-	//point_list_plot_draw_hline(pulse_plot, pulse_trig_get_threshold(trigger));
-	//point_list_plot_draw_vline(pulse_plot, point_get_x(point_list_get_point(pulse_trig_get_edge(trigger))));
-	
-	// Find peak for trigger
-	/*
-	point_list_p *peak = pulse_trig_find_peak_simple(trigger);
-	point_t *peakpt = point_list_get_point(peak);
-	point_list_plot_draw_crosshair(pulse_plot, point_get_x(peakpt), point_get_y(peakpt), 0.05);
-	*/
-	//pulse_peak_t *peak = pulse_trig_find_peak_simple(trigger);
-	//point_list_plot_draw_pulse_peak(pulse_plot, peak, 0.025);
-	
-	pulse_peak_list_t *peaks = pulse_find_peaks_hplctrad(pulse, 500.0, 5.0, 2, 3);
-	if (peaks && pulse_peak_list_size(peaks) != 0) {
-		pulse_peak_list_p *position = pulse_peak_list_first(peaks);
-		do {
-			pulse_peak_t *peak = pulse_peak_list_get_peak(position);
-			
-			/*
-			// Draw crosshair for takeoff
-			point_list_p *takeoff = pulse_peak_get_takeoff(peak);
-			point_list_plot_draw_crosshair(pulse_plot, point_list_get_point_x(takeoff), point_list_get_point_y(takeoff), 0.025);
-			
-			// Draw crosshair for apex
-			point_list_p *apex = pulse_peak_get_apex(peak);
-			point_list_plot_draw_crosshair(pulse_plot, point_list_get_point_x(apex), point_list_get_point_y(apex), 0.025);
-			
-			// Draw crosshair for touchdown
-			point_list_p *touchdown = pulse_peak_get_touchdown(peak);
-			point_list_plot_draw_crosshair(pulse_plot, point_list_get_point_x(touchdown), point_list_get_point_y(touchdown), 0.025);
-			*/
-			
-			// Draw peak
-			
-			point_list_plot_draw_pulse_peak(pulse_plot, peak, 0.025);
-			
-		} while ((position = pulse_peak_list_next(position)));
-	}
-	
-	/*
-	if (1) {
-		// Plot the data for pulse
-		point_list_plot_init();
-		point_list_plot_setenv(pulse);
-		point_list_plot_all(pulse);
-		point_list_plot_end();
-	}
-	*/
-	
-	
-	
-	// Cleanup
-	//csv_file_decref(output);
-	point_list_decref(pulse);
-	pulse_trig_decref(trigger);
-	point_list_plot_decref(pulse_plot);
-	pulse_peak_list_decref(peaks);
 
+	/***** Build the list of data resources *****/
+	
+	// Get the current working directory
+	char cwd[PATH_MAX];
+	getcwd(cwd, sizeof(cwd));
+	if (verbose_flag) {
+		fprintf(stderr, "%s: current working directory is: %s\n", argv[0], cwd);
+	}
+	
+	// Build the data directory string
+	char *datafolder;
+	if (opt_dir_flag) {
+		asprintf(&datafolder, "%s/%s", cwd, basename(opt_dir_name));
+		DIR *testdir;
+		if ((testdir = opendir(datafolder)) == NULL) {
+			fatal_err("%s: Error: directory '%s' does not exist\n", argv[0], opt_dir_name);
+		}
+		closedir(testdir);
+		
+	} else {
+		asprintf(&datafolder, "%s", cwd);
+	}
+	if (verbose_flag) {
+		fprintf(stderr, "%s: data directory is: %s\n", argv[0], datafolder);
+	}
+	
+	// Search within the data folder to find all of the pulse data files
+	if (verbose_flag) {
+		fprintf(stderr, "%s: data file basename is: %s\n", argv[0], data_basename);
+	}
+	
+	fm_reflist_t *datafiles = fm_reflist_create();
+	
+	for (long i = datafile_startindex; i <= datafile_endindex; i++) {
+		
+		// Build the file name
+		char *datapath;
+		asprintf(&datapath, "%s/%s%ld%s", datafolder, data_basename, i, datafile_extension);
+		
+		// Create the file reference
+		fm_fileref_t *datafile_new = fm_manager_create_fileref_active(filemanager, datapath, FM_FILE_READ);
+		if (datafile_new == NULL) {
+			// Handle the datafile not being found
+			if (datafile_endindex_flag == 0 && i != datafile_startindex) {
+				// This is the default behavior where no end index is specified
+				free(datapath);
+				break;
+			} else {
+				fatal_err("%s: Error: no data file found for the path: %s\n", argv[0], datapath);
+			}
+		}
+		
+		// Add the file to the reference list
+		fm_reflist_ins_next(datafiles, fm_reflist_last(datafiles), datafile_new);
+
+		// Cleanup
+		free(datapath);
+	}
+	if (verbose_flag) {
+		fprintf(stderr, "%s: Number of files in data set is: %zu\n", argv[0], fm_reflist_size(datafiles));
+	}
+	
+	
+	/***** Build a range structure from the data range json file *****/
+	
+	
+	
+	
+	
+	
+	
+	/***** Free all remaining resources *****/
+	fm_reflist_decref(datafiles);
+	fm_manager_decref(filemanager);
+	param_list_tm_decref(param_tm);
+	psd_filter_tm_decref(filtermanager);
+	psd_trigger_tm_decref(triggermanager);
+	psd_calc_tm_decref(calcmanager);
+	
+	
+	
+	// This should be repositioned later
+	free(datafolder);
+	
+	
 }
+
+
+
+
+
+

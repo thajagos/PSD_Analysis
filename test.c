@@ -44,7 +44,7 @@ int main(int argc, char **argv) {
 	getcwd(cwd, sizeof(cwd));
 	printf("Current working directory is: %s\n", cwd);
 	
-	// Build tihe data directory string
+	// Build the data directory string
 	char *datadir = "testdata";
 	char *datafolder;
 	asprintf(&datafolder, "%s/%s", cwd, datadir);
@@ -65,7 +65,7 @@ int main(int argc, char **argv) {
 		
 		// Add the file to the refrence list
 		fm_reflist_ins_next(fileref_list, fm_reflist_last(fileref_list), newfile);
-		fm_fileref_incref(newfile);
+		//fm_fileref_incref(newfile);
 		
 		// Cleanup
 		free(datapath);
@@ -192,7 +192,7 @@ int main(int argc, char **argv) {
 	
 	
 	
-	
+	/*
 	point_list_t *output1 = (point_list_t *) param_list_get_pointer(output_params, "step_4_out", NULL);
 	
 	// Plot the point list
@@ -203,7 +203,7 @@ int main(int argc, char **argv) {
 	point_list_plot_draw_crosshair(plot, point_list_get_point_x(crosshair), point_list_get_point_y(crosshair), 0.025);
 	point_list_plot_refresh(plot);
 	point_list_plot_decref(plot);
-	
+	*/
 	
 	
 	
