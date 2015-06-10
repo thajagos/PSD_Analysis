@@ -42,6 +42,10 @@ int main(int argc, char **argv) {
 	long datafile_startindex = 1;
 	long datafile_endindex = LONG_MAX;
 	char *datafile_extension = ".txt";
+	char *datarange_filename = "DataRange.txt";
+	char *filter_proc_filename = "proc_filter.txt";
+	char *trigger_proc_filename = "proc_trigger.txt";
+	char *calc_proc_filename = "proc_calc.txt";
 	
 	// Initialize long options
 	static struct option long_options[] = {
@@ -51,12 +55,16 @@ int main(int argc, char **argv) {
 		{"data-start", required_argument, NULL, 's'},
 		{"data-end", required_argument, NULL, 'e'},
 		{"data-extension", required_argument, NULL, 'x'},
+		{"data-range", required_argument, NULL, 'r'},
+		{"filter-procedure", required_argument, NULL, 'f'},
+		{"trigger-procedure", required_argument, NULL, 't'},
+		{"calc-procedure", required_argument, NULL, 'c'},
 		{0, 0, 0, 0}
 	};
 	
 	int c, error = 0;
 	int option_index = 0;
-	while ((c = getopt_long(argc, argv, "vd:n:s:e:x:", long_options, &option_index)) != -1) {
+	while ((c = getopt_long(argc, argv, "vd:n:s:e:x:r:f:t:c:", long_options, &option_index)) != -1) {
 		switch (c) {
 			case 'v': {
 				verbose_flag = 1;
@@ -98,10 +106,28 @@ int main(int argc, char **argv) {
 			}
 			case 'x': {
 				datafile_extension = optarg;
+				break;
 			}
-			case '?':
+			case 'r': {
+				datarange_filename = optarg;
+				break;
+			}
+			case 'f': {
+				filter_proc_filename = optarg;
+				break;
+			}
+			case 't': {
+				trigger_proc_filename = optarg;
+				break;
+			}
+			case 'c': {
+				calc_proc_filename = optarg;
+				break;
+			}
+			case '?': {
 				error = -1;
 				break;
+			}
 		}
 	}
 	// Check if any errors occured during the parsing
@@ -142,8 +168,8 @@ int main(int argc, char **argv) {
 		fatal_err("%s: Error: error during creation of calculation type manager\n", argv[0]);
 	}
 	
-
-	/***** Build the list of data resources *****/
+	
+	/***** Build the current data folder path *****/
 	
 	// Get the current working directory
 	char cwd[PATH_MAX];
@@ -168,6 +194,115 @@ int main(int argc, char **argv) {
 	if (verbose_flag) {
 		fprintf(stderr, "%s: data directory is: %s\n", argv[0], datafolder);
 	}
+	
+	
+	/***** Build a range structure from the data range json file *****/
+	
+	// Build the path for the data range file
+	char *datarange_path;
+	asprintf(&datarange_path, "%s/%s", datafolder, datarange_filename);
+	if (verbose_flag) {
+		fprintf(stderr, "%s: data range file path is: %s\n", argv[0], datarange_path);
+	}
+	
+	// Create a range structure from the json file
+	int datarange_err;
+	struct psd_datarange_t range = psd_datarange_json_build_via_param_list(param_tm, filemanager, datarange_path, NULL, &datarange_err);
+	free(datarange_path);
+	switch (datarange_err) {
+		case 0:
+			break;
+		case -2: {
+			fatal_err("%s: Error: data range file '%s' does not exist\n", argv[0], datarange_filename);
+		}
+		case -3: {
+			fatal_err("%s: Error encountered while parsing data range file: '%s'\n", argv[0], datarange_filename);
+		}
+		default:
+			fatal_err("%s: Error encountered during creation of data range structure", argv[0]);
+	}
+	
+	
+	/***** Load & parse the procedure file for the filter call list *****/
+	
+	// Build the path for the filter procedure file
+	char *filter_proc_path;
+	asprintf(&filter_proc_path, "%s/%s", datafolder, filter_proc_filename);
+	if (verbose_flag) {
+		fprintf(stderr, "%s: filter procedure file path is: %s\n", argv[0], filter_proc_path);
+	}
+	
+	// Open the filter procedure file
+	fm_fileref_t *filter_proc_ref = fm_manager_create_fileref_active(filemanager, filter_proc_path, FM_FILE_READ);
+	if (filter_proc_ref == NULL) {
+		fatal_err("%s: Error: filter procedure file '%s' does not exist\n", argv[0], filter_proc_filename);
+	}
+	
+	// Create a parameter list from the contents of the filter procedure file
+	param_list_t *filter_proc = param_json_build_list_no_type("Filter Procedure", fm_fileref_stream(filter_proc_ref));
+	if (filter_proc == NULL) {
+		fatal_err("%s: Error encountered while building filter procedure parameter list from file '%s'\n", argv[0], filter_proc_filename);
+	}
+	
+	// Cleanup
+	free(filter_proc_path);
+	
+	
+	/***** Load & parse the procedure file for the trigger call list *****/
+	
+	// Build the path for the trigger procedure file
+	char *trigger_proc_path;
+	asprintf(&trigger_proc_path, "%s/%s", datafolder, trigger_proc_filename);
+	if (verbose_flag) {
+		fprintf(stderr, "%s: trigger procedure file path is: %s\n", argv[0], trigger_proc_path);
+	}
+	
+	// Open the trigger procedure file
+	fm_fileref_t *trigger_proc_ref = fm_manager_create_fileref_active(filemanager, trigger_proc_path, FM_FILE_READ);
+	if (trigger_proc_ref == NULL) {
+		fatal_err("%s: Error: trigger procedure file '%s' does not exist\n", argv[0], trigger_proc_filename);
+	}
+	
+	// Create a parameter list from the contents of the trigger procedure file
+	param_list_t *trigger_proc = param_json_build_list_no_type("Trigger Procedure", fm_fileref_stream(trigger_proc_ref));
+	if (trigger_proc == NULL) {
+		fatal_err("%s: Error encountered while building trigger procedure parameter list from file '%s'\n", argv[0], trigger_proc_filename);
+	}
+	
+	// Cleanup
+	free(trigger_proc_path);
+	
+	
+	/***** Load & parse the procedure file for the filter call list *****/
+	
+	// Build the path for the calculation procedure file
+	char *calc_proc_path;
+	asprintf(&calc_proc_path, "%s/%s", datafolder, calc_proc_filename);
+	if (verbose_flag) {
+		fprintf(stderr, "%s: calculation procedure file path is: %s\n", argv[0], calc_proc_path);
+	}
+	
+	// Open the calculation procedure file
+	fm_fileref_t *calc_proc_ref = fm_manager_create_fileref_active(filemanager, calc_proc_path, FM_FILE_READ);
+	if (calc_proc_ref == NULL) {
+		fatal_err("%s: Error: calculation procedure file '%s' does not exist\n", argv[0], calc_proc_filename);
+	}
+	
+	// Create a parameter list from the contents of the calculation procedure file
+	param_list_t *calc_proc = param_json_build_list_no_type("Calculation Procedure", fm_fileref_stream(calc_proc_ref));
+	if (calc_proc == NULL) {
+		fatal_err("%s: Error encountered while building calculation procedure parameter list from file '%s'\n", argv[0], calc_proc_filename);
+	}
+	
+	// Cleanup
+	free(calc_proc_path);
+	
+	
+	
+	
+	
+
+	/***** Build the list of data resources *****/
 	
 	// Search within the data folder to find all of the pulse data files
 	if (verbose_flag) {
@@ -206,7 +341,111 @@ int main(int argc, char **argv) {
 	}
 	
 	
-	/***** Build a range structure from the data range json file *****/
+	/***** Run the analysis for every entry in the datafiles list *****/
+	
+	fm_reflist_p *position = fm_reflist_first(datafiles);
+	
+	do {
+		
+		// Retrieve the current file reference
+		fm_fileref_t *current_ref = fm_reflist_get_fileref(position);
+		const char *current_filename = fm_fileref_name(current_ref);
+		if (verbose_flag) {
+			fprintf(stderr, "%s: processing data file '%s'\n", argv[0], current_filename);
+		}
+		
+		// Convert the data corresponding to the current file reference to a point list
+		point_list_t *current_data = read_hex_to_point_list(fm_fileref_stream(current_ref), range);
+		if (current_data == NULL) {
+			fatal_err("%s: Error: conversion of hexadecimal data file '%s' failed\n", argv[0], current_filename);
+		}
+		
+		// Create a param list that containes the current point list
+		param_list_t *datasources = param_list_create("datasources");
+		param_list_set_value(datasources, "current_data", PARAM_VALUE_POINTER, &current_data, sizeof(point_list_t *), free);
+		
+		// Build a filter call list for the current point list
+		psd_filter_call_list_t *current_filter_call_list = psd_filter_tm_build_call_list(filtermanager, filter_proc, datasources);
+		if (current_filter_call_list == NULL) {
+			fatal_err("%s: Error building filter call list for current data file '%s'\n", argv[0], current_filename);
+		}
+		
+		// Execute the current filter call list
+		param_list_t *current_filter_outputs;
+		if (psd_filter_call_list_exec(current_filter_call_list, &current_filter_outputs) == NULL) {
+			fatal_err("%s: Error executing filter call list for current data file '%s'\n", argv[0], current_filename);
+		}
+		
+		// Build a trigger call list for the current filter outputs
+		psd_trigger_call_list_t *current_trigger_call_list = psd_trigger_tm_build_call_list(triggermanager, trigger_proc, current_filter_outputs);
+		if (current_trigger_call_list == NULL) {
+			fatal_err("%s: Error building trigger call list for current data file '%s'\n", argv[0], current_filename);
+		}
+		
+		// Execute the current trigger call list
+		param_list_t *current_trigger_outputs;
+		int trigger_exec_result = psd_trigger_call_list_exec(current_trigger_call_list, &current_trigger_outputs);
+		if (trigger_exec_result != 0) {
+			fatal_err("%s: Error executing trigger call list for current data file '%s'\n", argv[0], current_filename);
+		}
+		
+		// Build a calculation call list for the current trigger outputs
+		psd_calc_call_list_t *current_calc_call_list = psd_calc_tm_build_call_list(calcmanager, calc_proc, NULL, current_trigger_outputs);
+		if (current_calc_call_list == NULL) {
+			fatal_err("%s: Error building calculation call list for current data file '%s'\n", argv[0], current_filename);
+		}
+		
+		// Execute the current calculation call list
+		param_list_t *current_calc_outputs;
+		double calc_exec_result = psd_calc_call_list_exec(current_calc_call_list, &current_calc_outputs);
+		if (isnan(calc_exec_result) != 0) {
+			fprintf(stderr, "%s: Error executing calculation call list for current data file '%s'\n", argv[0], current_filename);
+		}
+		
+		// If execution of the calculation call list did not fail, output the results to the command line
+		if (isnan(calc_exec_result) == 0) {
+			
+			param_list_p *result_pos = param_list_first(current_calc_outputs);
+			
+			// Print the first entry in the parameter list
+			fprintf(stdout, "%.10e", param_get_real(param_list_get_param(result_pos)));
+			
+			if ((result_pos = param_list_next(result_pos)) == NULL) {
+				fprintf(stdout, "\n");
+			} else {
+				do {
+					
+					fprintf(stdout, ", %.10e", param_get_real(param_list_get_param(result_pos)));
+					
+					
+				} while ((result_pos = param_list_next(result_pos)));
+				fprintf(stdout, "\n");
+			}
+			
+			
+			
+			
+			
+		}
+		
+		
+		
+		// Cleanup
+		point_list_decref(current_data);
+		param_list_decref(datasources);
+		psd_filter_call_list_decref(current_filter_call_list);
+		param_list_decref(current_filter_outputs);
+		psd_trigger_call_list_decref(current_trigger_call_list);
+		param_list_decref(current_trigger_outputs);
+		psd_calc_call_list_decref(current_calc_call_list);
+		param_list_decref(current_calc_outputs);
+		
+	} while ((position = fm_reflist_next(position)));
+	
+	
+	
+	
+	
 	
 	
 	
@@ -221,6 +460,9 @@ int main(int argc, char **argv) {
 	psd_filter_tm_decref(filtermanager);
 	psd_trigger_tm_decref(triggermanager);
 	psd_calc_tm_decref(calcmanager);
+	param_list_decref(filter_proc);
+	param_list_decref(trigger_proc);
+	param_list_decref(calc_proc);
 	
 	
 	

@@ -30,7 +30,7 @@ point_list_t *load_badpulse_csv_to_point_list(const char *path, const char *deli
 
 point_list_t *read_hex_to_point_list(FILE* hexdata, struct psd_datarange_t range);
 
-struct psd_datarange_t psd_datarange_json_build_via_param_list(param_list_tm_t *tm, fm_manager_t *fm, const char *path, param_list_t **list);
+struct psd_datarange_t psd_datarange_json_build_via_param_list(param_list_tm_t *tm, fm_manager_t *fm, const char *path, param_list_t **list, int *err);
 
 
 /***** Pulse Filter Type Object Declarations *****/

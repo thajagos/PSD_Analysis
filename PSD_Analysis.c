@@ -286,21 +286,32 @@ static int psd_param_list_type_validate_param_list_custom(const param_list_type_
 	}
 }
 
-struct psd_datarange_t psd_datarange_json_build_via_param_list(param_list_tm_t *tm, fm_manager_t *fm, const char *path, param_list_t **list) {
+struct psd_datarange_t psd_datarange_json_build_via_param_list(param_list_tm_t *tm, fm_manager_t *fm, const char *path, param_list_t **list, int *err) {
+	
+	struct psd_datarange_t error_val = {NAN, NAN, NAN, NAN, -1, 0};
 	
 	// Check that tm, fm, & path are not NULL
 	if (tm == NULL || fm == NULL || path == NULL) {
-		return (struct psd_datarange_t) {NAN, NAN, NAN, NAN, -1, 0};
+		if (err) { *err = -1; }
+		return error_val;
 	}
 	
 	// Create the file reference
 	fm_fileref_t *file = fm_manager_create_fileref_active(fm, path, FM_FILE_READ);
+	if (file == NULL) {
+		if (err) { *err = -2; }
+		return error_val;
+	}
 	
 	// Define a parameter list type via the type manager
 	param_list_tm_define_type(tm, "DataRange", "Extended Range?", PARAM_VALUE_BOOL, "WPOS", PARAM_VALUE_INT, "XOR", PARAM_VALUE_REAL, "XINC", PARAM_VALUE_REAL, "YOR", PARAM_VALUE_REAL, "YINC", PARAM_VALUE_REAL, NULL);
 	
 	// Build a parameter list from the data range file using the defined parameter type
 	param_list_t *newlist = param_json_build_list_for_type(tm, "DataRange", fm_fileref_stream(file));
+	if (newlist == NULL) {
+		if (err) { *err = -3; }
+		return error_val;
+	}
 	
 	// Build a psd_datarange_t struct from the parameter list
 	struct psd_datarange_t range;
@@ -318,6 +329,7 @@ struct psd_datarange_t psd_datarange_json_build_via_param_list(param_list_tm_t *
 		param_list_decref(newlist);
 	}
 	
+	if (err) { *err = 0; }
 	return range;
 }
 
