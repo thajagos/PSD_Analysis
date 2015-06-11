@@ -52,7 +52,7 @@ int main(int argc, char **argv) {
 	
 	// Create a list of file references to hold all of the data files to be accessed
 	fm_reflist_t *fileref_list = fm_reflist_create();
-	for (size_t i = 14; i <= 25; i++) {
+	for (size_t i = 1; i <= 25; i++) {
 		
 		// Build the file name
 		char *dataname = "data";
@@ -199,8 +199,8 @@ int main(int argc, char **argv) {
 	//point_list_plot_t *plot = point_list_plot_create(data1);
 	//point_list_plot_t *plot = point_list_plot_create(processed);
 	point_list_plot_t *plot = point_list_plot_create(output1);
-	//point_list_p *crosshair = param_list_get_pointer(trig_output_params, "leading_edge", NULL);
-	//point_list_plot_draw_crosshair(plot, point_list_get_point_x(crosshair), point_list_get_point_y(crosshair), 0.025);
+	point_list_p *crosshair = param_list_get_pointer(trig_output_params, "slow_start", NULL);
+	point_list_plot_draw_crosshair(plot, point_list_get_point_x(crosshair), point_list_get_point_y(crosshair), 0.025);
 	point_list_plot_refresh(plot);
 	point_list_plot_decref(plot);
 	

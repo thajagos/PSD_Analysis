@@ -33,6 +33,10 @@ int main(int argc, char **argv) {
 	static int verbose_flag = 0;
 	static int opt_dir_flag = 0;
 	static int datafile_endindex_flag = 0;
+	static int datarange_filename_flag = 0;
+	static int filter_proc_filename_flag = 0;
+	static int trigger_proc_filename_flag = 0;
+	static int calc_proc_filename_flag = 0;
 	
 	// Declare option values
 	char *opt_dir_name;
@@ -109,18 +113,22 @@ int main(int argc, char **argv) {
 				break;
 			}
 			case 'r': {
+				datarange_filename_flag = 1;
 				datarange_filename = optarg;
 				break;
 			}
 			case 'f': {
+				filter_proc_filename_flag = 1;
 				filter_proc_filename = optarg;
 				break;
 			}
 			case 't': {
+				trigger_proc_filename_flag = 1;
 				trigger_proc_filename = optarg;
 				break;
 			}
 			case 'c': {
+				calc_proc_filename_flag = 1;
 				calc_proc_filename = optarg;
 				break;
 			}
@@ -200,7 +208,11 @@ int main(int argc, char **argv) {
 	
 	// Build the path for the data range file
 	char *datarange_path;
-	asprintf(&datarange_path, "%s/%s", datafolder, datarange_filename);
+	if (datarange_filename_flag) {
+		asprintf(&datarange_path, "%s/%s", cwd, datarange_filename);
+	} else {
+		asprintf(&datarange_path, "%s/%s", datafolder, datarange_filename);
+	}
 	if (verbose_flag) {
 		fprintf(stderr, "%s: data range file path is: %s\n", argv[0], datarange_path);
 	}
@@ -227,7 +239,11 @@ int main(int argc, char **argv) {
 	
 	// Build the path for the filter procedure file
 	char *filter_proc_path;
-	asprintf(&filter_proc_path, "%s/%s", datafolder, filter_proc_filename);
+	if (filter_proc_filename_flag) {
+		asprintf(&filter_proc_path, "%s/%s", cwd, filter_proc_filename);
+	} else {
+		asprintf(&filter_proc_path, "%s/%s", datafolder, filter_proc_filename);
+	}
 	if (verbose_flag) {
 		fprintf(stderr, "%s: filter procedure file path is: %s\n", argv[0], filter_proc_path);
 	}
@@ -252,7 +268,11 @@ int main(int argc, char **argv) {
 	
 	// Build the path for the trigger procedure file
 	char *trigger_proc_path;
-	asprintf(&trigger_proc_path, "%s/%s", datafolder, trigger_proc_filename);
+	if (trigger_proc_filename_flag) {
+		asprintf(&trigger_proc_path, "%s/%s", cwd, trigger_proc_filename);
+	} else {
+		asprintf(&trigger_proc_path, "%s/%s", datafolder, trigger_proc_filename);
+	}
 	if (verbose_flag) {
 		fprintf(stderr, "%s: trigger procedure file path is: %s\n", argv[0], trigger_proc_path);
 	}
@@ -273,11 +293,15 @@ int main(int argc, char **argv) {
 	free(trigger_proc_path);
 	
 	
-	/***** Load & parse the procedure file for the filter call list *****/
+	/***** Load & parse the procedure file for the calculation call list *****/
 	
 	// Build the path for the calculation procedure file
 	char *calc_proc_path;
-	asprintf(&calc_proc_path, "%s/%s", datafolder, calc_proc_filename);
+	if (calc_proc_filename_flag) {
+		asprintf(&calc_proc_path, "%s/%s", cwd, calc_proc_filename);
+	} else {
+		asprintf(&calc_proc_path, "%s/%s", datafolder, calc_proc_filename);
+	}
 	if (verbose_flag) {
 		fprintf(stderr, "%s: calculation procedure file path is: %s\n", argv[0], calc_proc_path);
 	}
@@ -345,13 +369,16 @@ int main(int argc, char **argv) {
 	
 	fm_reflist_p *position = fm_reflist_first(datafiles);
 	
+	long error_count = 0;
+	long outofrange_count = 0;
+	
 	do {
 		
 		// Retrieve the current file reference
 		fm_fileref_t *current_ref = fm_reflist_get_fileref(position);
 		const char *current_filename = fm_fileref_name(current_ref);
 		if (verbose_flag) {
-			fprintf(stderr, "%s: processing data file '%s'\n", argv[0], current_filename);
+			fprintf(stderr, "%s: processing data file '%s' in '%s'\n", argv[0], current_filename, basename(datafolder));
 		}
 		
 		// Convert the data corresponding to the current file reference to a point list
@@ -399,11 +426,15 @@ int main(int argc, char **argv) {
 		param_list_t *current_calc_outputs;
 		double calc_exec_result = psd_calc_call_list_exec(current_calc_call_list, &current_calc_outputs);
 		if (isnan(calc_exec_result) != 0) {
+			error_count++;
 			fprintf(stderr, "%s: Error executing calculation call list for current data file '%s'\n", argv[0], current_filename);
-		}
+		} else if (isfinite(calc_exec_result) == 0) {
+			outofrange_count++;
+			fprintf(stderr, "%s: Error: Calculation result for current data file '%s' is out of range\n", argv[0], current_filename);
+		} 
 		
 		// If execution of the calculation call list did not fail, output the results to the command line
-		if (isnan(calc_exec_result) == 0) {
+		if (isfinite(calc_exec_result)) {
 			
 			param_list_p *result_pos = param_list_first(current_calc_outputs);
 			
@@ -442,6 +473,10 @@ int main(int argc, char **argv) {
 		
 	} while ((position = fm_reflist_next(position)));
 	
+	if (verbose_flag) {
+		fprintf(stderr, "%s: Total number of errors: %ld\n", argv[0], error_count);
+		fprintf(stderr, "%s: Total number of out of range results: %ld\n", argv[0], outofrange_count);
+	}
 	
 	
 	

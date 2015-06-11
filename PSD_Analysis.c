@@ -2588,9 +2588,21 @@ void psd_calc_type_decref(psd_calc_type_t *type) {
 
 /***** Pulse Calculation Method Function Definintions *****/
 
-static int psd_calc_method_valueinput(param_list_t *params, double **inputs, point_list_p **positions, double *result) {
+static int psd_calc_method_value_input(param_list_t *params, double **inputs, point_list_p **positions, double *result) {
 	
 	// This function does nothing
+	
+	return 0;
+}
+
+static int psd_calc_method_value_declare(param_list_t *params, double **inputs, point_list_p **positions, double *result) {
+	
+	// Set result to the value stored in the parameter list
+	double value = param_list_get_real(params, "value");
+	if (isnan(value)) {
+		return -1;
+	}
+	*result = value;
 	
 	return 0;
 }
@@ -2644,6 +2656,44 @@ static int psd_calc_method_integrate(param_list_t *params, double **inputs, poin
 static int psd_calc_method_integrate_over_baseline(param_list_t *params, double **inputs, point_list_p **positions, double *result) {
 	
 	*result = pulse_calc_integrate_over_baseline(*(positions), *(positions + 1), **inputs);
+	
+	return 0;
+}
+
+static int psd_calc_method_check_range(param_list_t *params, double **inputs, point_list_p **positions, double *result) {
+	
+	// Get the two boolean parameters
+	bool equals1 = param_list_get_bool(params, "equals1");
+	bool equals2 = param_list_get_bool(params, "equals2");
+	
+	// Check if the 1st input is less than the 2nd input
+	if (equals1 == true) {
+		if (**inputs <= **(inputs + 1)) {
+			*result = -INFINITY;
+			return 0;
+		}
+	} else {
+		if (**inputs < **(inputs + 1)) {
+			*result = -INFINITY;
+			return 0;
+		}
+	}
+	
+	// Check if the 2nd input is greater than the 3rd input
+	if (equals2 == true) {
+		if (**inputs >= **(inputs + 2)) {
+			*result = INFINITY;
+			return 0;
+		}
+	} else {
+		if (**inputs > **(inputs + 2)) {
+			*result = INFINITY;
+			return 0;
+		}
+	}
+	
+	// Write the value of inputs to the result
+	*result = **inputs;
 	
 	return 0;
 }
@@ -3123,14 +3173,23 @@ static void psd_calc_tm_dtor(psd_calc_tm_t *self) {
 		free(self);
 	}
 }
+
 static int psd_calc_tm_init_calc_types(psd_calc_tm_t *self) {
 	
-	// Initialize the special valueinput calc type
-	if (psd_calc_tm_define_type(self, "valueinput", psd_calc_method_valueinput, NULL, 1, 0) == -1) {
+	// Initialize the special value_input calc type
+	if (psd_calc_tm_define_type(self, "value_input", psd_calc_method_value_input, NULL, 1, 0) == -1) {
 		return -1;
 	}
-	param_list_type_t *type = param_list_tm_search(self->param_tm, "valueinput_params");
+	param_list_type_t *type = param_list_tm_search(self->param_tm, "value_input_params");
 	if (param_list_type_kvp_set_valuetype(param_list_type_get_kvp_for_key(type, "Input1"), PARAM_VALUE_STRING) == -1) {
+		return -1;
+	}
+	
+	// Initialize the value_declare calc type
+	if (param_list_tm_define_type(self->param_tm, "value_declare_params", "value", PARAM_VALUE_REAL, NULL) == -1) {
+		return -1;
+	}
+	if (psd_calc_tm_define_type(self, "value_declare", psd_calc_method_value_declare, "value_declare_params", 0, 0) == -1) {
 		return -1;
 	}
 	
@@ -3168,6 +3227,15 @@ static int psd_calc_tm_init_calc_types(psd_calc_tm_t *self) {
 	if (psd_calc_tm_define_type(self, "psd_calc_integrate_over_baseline", psd_calc_method_integrate_over_baseline, NULL, 1, 2) == -1) {
 		return -1;
 	}
+	
+	// Initiailze the check range calc type
+	if (param_list_tm_define_type(self->param_tm, "psd_calc_check_range_params", "equals1", PARAM_VALUE_BOOL, "equals2", PARAM_VALUE_BOOL, NULL) == -1) {
+		return -1;
+	}
+	if (psd_calc_tm_define_type(self, "psd_calc_check_range", psd_calc_method_check_range, "psd_calc_check_range_params", 3, 0) == -1) {
+		return -1;
+	}
+	
 	
 	
 	return 0;

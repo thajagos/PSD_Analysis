@@ -1024,11 +1024,19 @@ double pulse_calc_integrate(point_list_p *position, point_list_p *end) {
 		return NAN;
 	}
 	
-	// Get the x & y-values at the starting position before starting the loop
-	double x_start = point_list_get_point_x(position);
-	double y_sum = point_list_get_point_y(position);
+	// Check that there are at least two points to integrate
+	if (point_list_next(position) == NULL) {
+		return NAN;
+	}
 	
-	double x_end;
+	// Get the x & y-values at the starting position
+	double x_prev = point_list_get_point_x(position);
+	double y_prev = point_list_get_point_y(position);
+	
+	
+	// Step through the list and calculate the area of each trapezoid
+	double x_curr, y_curr;
+	double integral = 0.0;
 	
 	while ((position = point_list_next(position)) != end) {
 		
@@ -1037,12 +1045,14 @@ double pulse_calc_integrate(point_list_p *position, point_list_p *end) {
 			return NAN;
 		}
 		
-		x_end = point_list_get_point_x(position);
-		y_sum += point_list_get_point_y(position);
+		x_curr = point_list_get_point_x(position);
+		y_curr = point_list_get_point_y(position);
+		
+		integral += (x_curr - x_prev) * ((y_prev + y_curr) / 2);
 		
 	}
 	
-	return y_sum / (x_end - x_start);
+	return integral;
 }
 
 double pulse_calc_integrate_over_baseline(point_list_p *position, point_list_p *end, double baseline) {
@@ -1052,11 +1062,19 @@ double pulse_calc_integrate_over_baseline(point_list_p *position, point_list_p *
 		return NAN;
 	}
 	
-	// Get the x & y-values at the starting position before starting the loop
-	double x_start = point_list_get_point_x(position);
-	double y_sum = point_list_get_point_y(position);
+	// Check that there are at least two points to integrate
+	if (point_list_next(position) == NULL) {
+		return NAN;
+	}
 	
-	double x_end;
+	// Get the x & y-values at the starting position
+	double x_prev = point_list_get_point_x(position);
+	double y_prev = point_list_get_point_y(position) - baseline;
+	
+	
+	// Step through the list and calculate the area of each trapezoid
+	double x_curr, y_curr;
+	double integral = 0.0;
 	
 	while ((position = point_list_next(position)) != end) {
 		
@@ -1065,12 +1083,14 @@ double pulse_calc_integrate_over_baseline(point_list_p *position, point_list_p *
 			return NAN;
 		}
 		
-		x_end = point_list_get_point_x(position);
-		y_sum += (point_list_get_point_y(position) - baseline);
+		x_curr = point_list_get_point_x(position);
+		y_curr = point_list_get_point_y(position) - baseline;
+		
+		integral += (x_curr - x_prev) * ((y_prev + y_curr) / 2);
 		
 	}
 	
-	return y_sum / (x_end - x_start);
+	return integral;
 }
 
 
