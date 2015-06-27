@@ -99,8 +99,8 @@ param_t *param_create(const char *key, PARAM_VALUE_TYPE type, void *data, size_t
 		return NULL;
 	}
 	
-	// If the parameter type is PARAM_VALUE_LIST, only copy the pointer value, otherwise allocate storgae for and copy the data byte for byte
-	if (type == PARAM_VALUE_LIST) {
+	// If the parameter type is PARAM_VALUE_LIST or PARAM_VALUE_OBJECT, only copy the pointer value, otherwise allocate storage for and copy the data byte for byte
+	if (type == PARAM_VALUE_LIST || type == PARAM_VALUE_OBJECT) {
 		param->data = data;
 	} else {
 		if ((param->data = malloc(size)) == NULL) {
@@ -249,6 +249,21 @@ void *param_get_pointer(const param_t *param) {
 	}
 	
 	return *(void **) param->data;
+}
+
+void *param_get_object(const param_t *param) {
+	
+	// Check that param is not NULL
+	if (param == NULL) {
+		return NULL;
+	}
+	
+	// Check that the parameter is of type PARAM_VALUE_OBJECT
+	if (param_type(param) != PARAM_VALUE_OBJECT) {
+		return NULL;
+	}
+	
+	return (void *) param->data;
 }
 
 int param_set_value(param_t *param, const char *key, PARAM_VALUE_TYPE type, void *data, size_t size, void (*dtor)(void *)) {
@@ -618,6 +633,31 @@ void *param_list_get_pointer(const param_list_t *list, const char *key, int *err
 	
 	if (err) { *err = 0; }
 	return *(void **) param_get_value(search);
+}
+
+void *param_list_get_object(const param_list_t *list, const char *key, int *err) {
+	
+	// Check that NULL was not passed for list or key
+	if (list == NULL || key == NULL) {
+		if (err) { *err = -1; }
+		return NULL;
+	}
+	
+	// Search the list for the parameter corresponding to key
+	param_t *search = param_list_get_param_for_key(list, key);
+	if (search == NULL) {
+		if (err) { *err = -1; }
+		return NULL;
+	}
+	
+	// Check that the paraneter is of type PARAM_VALUE_OBJECT
+	if (param_type(search) != PARAM_VALUE_OBJECT) {
+		if (err) { *err = -1; }
+		return NULL;
+	}
+	
+	if (err) { *err = 0; }
+	return (void *) param_get_value(search);
 }
 
 int param_list_set_value(param_list_t *list, const char *key, PARAM_VALUE_TYPE type, void *data, size_t size, void (*dtor)(void *self)) {

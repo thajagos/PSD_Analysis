@@ -6,7 +6,7 @@
 
 /***** General Parameter Declarations *****/
 
-typedef enum PARAM_VALUE_TYPE {PARAM_VALUE_ERROR, PARAM_VALUE_STRING, PARAM_VALUE_INT,  PARAM_VALUE_REAL, PARAM_VALUE_BOOL, PARAM_VALUE_LIST, PARAM_VALUE_POINTER, PARAM_VALUE_TYPECOUNT} PARAM_VALUE_TYPE;
+typedef enum PARAM_VALUE_TYPE {PARAM_VALUE_ERROR, PARAM_VALUE_STRING, PARAM_VALUE_INT,  PARAM_VALUE_REAL, PARAM_VALUE_BOOL, PARAM_VALUE_LIST, PARAM_VALUE_POINTER, PARAM_VALUE_OBJECT, PARAM_VALUE_TYPECOUNT} PARAM_VALUE_TYPE;
 
 const char *param_string_for_valuetype(PARAM_VALUE_TYPE valuetype);
 
@@ -49,6 +49,8 @@ param_list_t *param_get_list(const param_t *param);
 
 void *param_get_pointer(const param_t *param);
 
+void *param_get_object(const param_t *param);
+
 int param_set_value(param_t *param, const char *key, PARAM_VALUE_TYPE type, void *data, size_t size, void (*dtor)(void *));
 
 param_t *param_copy(const param_t *param);
@@ -89,6 +91,8 @@ void *param_list_get_value(const param_list_t *list, const char *key);
 char *param_list_get_string(const param_list_t *list, const char *key);
 
 void *param_list_get_pointer(const param_list_t *list, const char *key, int *err);
+
+void *param_list_get_object(const param_list_t *list, const char *key, int *err);
 
 long long param_list_get_int(const param_list_t *list, const char *key, int *err);
 

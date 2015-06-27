@@ -199,7 +199,7 @@ int main(int argc, char **argv) {
 	//point_list_plot_t *plot = point_list_plot_create(data1);
 	//point_list_plot_t *plot = point_list_plot_create(processed);
 	point_list_plot_t *plot = point_list_plot_create(output1);
-	point_list_p *crosshair = param_list_get_pointer(trig_output_params, "slow_start", NULL);
+	point_list_p *crosshair = param_list_get_pointer(trig_output_params, "baseline_end", NULL);
 	point_list_plot_draw_crosshair(plot, point_list_get_point_x(crosshair), point_list_get_point_y(crosshair), 0.025);
 	point_list_plot_refresh(plot);
 	point_list_plot_decref(plot);

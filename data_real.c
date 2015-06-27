@@ -86,6 +86,10 @@ void point_list_decref(point_list_t *list) {
     }
 }
 
+void point_list_decref_void(void *list) {
+	point_list_decref((point_list_t *) list);
+}
+
 point_list_t *point_list_copy(const point_list_t *list) {
     
     // Create new point list object

@@ -982,10 +982,11 @@ point_list_t *psd_filter_call_list_exec(psd_filter_call_list_t *list, param_list
 		// If an output_refname string is found in the call object, add the output of the call to the output_params list (if it exists!)
 		if (output_params != NULL) {
 			if (call->output_refname != NULL) {
-				if (param_list_set_value(output_params, call->output_refname, PARAM_VALUE_POINTER, &call->output, sizeof(point_list_t *), free) == -1) {
+				if (param_list_set_value(output_params, call->output_refname, PARAM_VALUE_OBJECT, call->output, sizeof(point_list_t *), point_list_decref_void) == -1) {
 					result = -1;
 					break;
 				}
+				point_list_incref(call->output);
 			}
 		}
 		
@@ -2416,7 +2417,7 @@ psd_trigger_call_list_t *psd_trigger_tm_build_call_list(psd_trigger_tm_t *tm, pa
 			
 			// Retrieve the pointer value stored in data_inputs under the key contained in lookup and set it to the call output
 			int err;
-			point_list_t *data_input = (point_list_t *) param_list_get_pointer(data_inputs, lookup, &err);
+			point_list_t *data_input = (point_list_t *) param_list_get_object(data_inputs, lookup, &err);
 			if (err == -1) {
 				psd_trigger_call_decref(call);
 				result = -1;
@@ -2472,7 +2473,7 @@ psd_trigger_call_list_t *psd_trigger_tm_build_call_list(psd_trigger_tm_t *tm, pa
 				
 				// Retrieve the pointer value stored in data_inputs under the key contained in lookup and link it to the current data pointer
 				int err;
-				point_list_t *data_input = (point_list_t *) param_list_get_pointer(data_inputs, lookup, &err);
+				point_list_t *data_input = (point_list_t *) param_list_get_object(data_inputs, lookup, &err);
 				if (err == -1) {
 					data_result = -1;
 					break;
