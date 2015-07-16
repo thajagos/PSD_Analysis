@@ -1392,7 +1392,7 @@ psd_filter_call_list_t *psd_filter_tm_build_call_list(psd_filter_tm_t *tm, param
 			
 			// Retrieve the pointer value stored in data_inputs under the key contained in lookup and set it to the call's output
 			int err;
-			point_list_t *data_input = (point_list_t *) param_list_get_pointer(data_inputs, lookup, &err);
+			point_list_t *data_input = (point_list_t *) param_list_get_object(data_inputs, lookup, &err);
 			if (err == -1) {
 				psd_filter_call_decref(call);
 				result = -1;

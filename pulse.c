@@ -1050,6 +1050,9 @@ double pulse_calc_integrate(point_list_p *position, point_list_p *end) {
 		
 		integral += (x_curr - x_prev) * ((y_prev + y_curr) / 2);
 		
+		x_prev = x_curr;
+		y_prev = y_curr;
+		
 	}
 	
 	return integral;
@@ -1087,6 +1090,9 @@ double pulse_calc_integrate_over_baseline(point_list_p *position, point_list_p *
 		y_curr = point_list_get_point_y(position) - baseline;
 		
 		integral += (x_curr - x_prev) * ((y_prev + y_curr) / 2);
+		
+		x_prev = x_curr;
+		y_prev = y_curr;
 		
 	}
 	

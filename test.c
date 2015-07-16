@@ -90,7 +90,7 @@ int main(int argc, char **argv) {
 	
 	// Create a param list that contains this point list
 	param_list_t *datasources = param_list_create("datasources");
-	param_list_set_value(datasources, "data0", PARAM_VALUE_POINTER, &data1, sizeof(point_list_t *), free);
+	param_list_set_value(datasources, "data0", PARAM_VALUE_OBJECT, data1, sizeof(point_list_t *), point_list_decref_void);
 	printf("Size of datasources is: %zu\n", param_list_size(datasources));
 	param_list_print_values(datasources, stdout);
 	
@@ -193,7 +193,7 @@ int main(int argc, char **argv) {
 	
 	
 	
-	point_list_t *output1 = (point_list_t *) param_list_get_pointer(output_params, "step_4_out", NULL);
+	point_list_t *output1 = (point_list_t *) param_list_get_object(output_params, "step_4_out", NULL);
 	
 	// Plot the point list
 	//point_list_plot_t *plot = point_list_plot_create(data1);
@@ -206,7 +206,6 @@ int main(int argc, char **argv) {
 	
 	
 	
-	
 	// Cleanup
  	fm_manager_decref(filemanager);
 	param_list_tm_decref(param_tm);
@@ -214,7 +213,6 @@ int main(int argc, char **argv) {
 	psd_trigger_tm_decref(triggermanager);
 	psd_calc_tm_decref(calcmanager);
 	fm_reflist_decref(fileref_list);
-	point_list_decref(data1);
 	point_list_decref(processed);
 	param_list_decref(datasources);
 	param_list_decref(procedure);
