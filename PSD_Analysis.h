@@ -32,6 +32,28 @@ point_list_t *read_hex_to_point_list(FILE* hexdata, struct psd_datarange_t range
 
 struct psd_datarange_t psd_datarange_json_build_via_param_list(param_list_tm_t *tm, fm_manager_t *fm, const char *path, param_list_t **list, int *err);
 
+/***** New Data & Settings Processing Function Declarations *****/
+
+int define_json_param_types(param_list_tm_t *tm);
+
+//point_list_t *extract_point_list_from_bundle(json_t *bundle, json_t *acq_settings, 
+
+/***** Data Bundle Object Declarations *****/
+
+typedef struct psd_databundle_t psd_databundle_t;
+
+psd_databundle_t *psd_databundle_create(FILE *stream);
+
+psd_databundle_t *psd_databundle_incref(psd_databundle_t *bundle);
+
+void psd_databundle_decref(psd_databundle_t *bundle);
+
+
+
+int psd_databundle_print(const psd_databundle_t *bundle, FILE *stream);
+
+
+
 
 /***** Pulse Filter Type Object Declarations *****/
 

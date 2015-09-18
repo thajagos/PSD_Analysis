@@ -1,6 +1,86 @@
 #define _GNU_SOURCE
 
 #include <stdio.h>
+#include <unistd.h>
+
+#include "filemanager.h"
+#include "parameters.h"
+
+#include "PSD_Analysis.h"
+
+int main(int argc, char **argv) {
+	
+	// Initialize the file manager object
+	fm_manager_t *filemanager = fm_manager_create();
+	
+	// Initialize the parameter list type manager
+	param_list_tm_t *param_tm = param_list_tm_create();
+	
+	// Define the parameter list types
+	define_json_param_types(param_tm);
+	
+	param_list_tm_define_type(param_tm, "Acquisition Settings File", "Acquisition Settings", PARAM_VALUE_LIST, "Acquisition Settings", "Block Data Settings", PARAM_VALUE_LIST, "Block Data Settings", "Channel Info", PARAM_VALUE_LIST, "Channel Info", "Interpolation Settings", PARAM_VALUE_LIST, "Interpolation Settings", NULL);
+	
+	param_list_type_print_kvps(param_list_tm_search(param_tm, "Acquisition Settings File"), stdout);
+	
+	// Get the current working directory
+	char cwd[4096];
+	getcwd(cwd, sizeof(cwd));
+	printf("Current working directory is: %s\n", cwd);
+	
+	// Build the data directory string
+	char *datadir = "testdata";
+	char *datafolder;
+	asprintf(&datafolder, "%s/%s", cwd, datadir);
+	printf("Data directory is: %s\n", datafolder);
+	
+	// Build the path for the acquisition settings json text file
+	char *settings_filename = "AcquisitionSettings.txt";
+	char *settings_path;
+	asprintf(&settings_path, "%s/%s", datafolder, settings_filename);
+	printf("Acquisition Settings file path is: %s\n", settings_path);
+	
+	// Open the acquisition settings file
+	fm_fileref_t *settings_file = fm_manager_create_fileref_active(filemanager, settings_path, FM_FILE_READ);
+	free(settings_path);
+	
+	// Create a parameter list from the json file
+	param_list_t *settings = param_json_build_list_for_type(param_tm, "Acquisition Settings File", fm_fileref_stream(settings_file));
+	param_list_print_values(settings, stdout);
+	
+	// Build the path for the first data bundle file
+	char *bundle_filename = "DataBundle1.txt";
+	char *bundle_path;
+	asprintf(&bundle_path, "%s/%s", datafolder, bundle_filename);
+	printf("Bundle file path is %s\n", bundle_path);
+	
+	// Open the bundle file
+	fm_fileref_t *bundle_file = fm_manager_create_fileref_active(filemanager, bundle_path, FM_FILE_READ);
+	free(bundle_path);
+	
+	// Create & print a bundle object
+	psd_databundle_t *bundle = psd_databundle_create(fm_fileref_stream(bundle_file));
+	if (bundle == NULL) {
+		printf("Error creating bundle!\n");
+	}
+	psd_databundle_print(bundle, stdout);
+	psd_databundle_decref(bundle);
+	
+	
+	
+	// Cleanup
+	fm_manager_decref(filemanager);
+	param_list_tm_decref(param_tm);
+	free(datafolder);
+	param_list_decref(settings);
+	
+}
+
+
+/*
+#define _GNU_SOURCE
+
+#include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
 
@@ -228,4 +308,4 @@ int main(int argc, char **argv) {
 	free(datafolder);
 	
 	return 0;
-}
+}*/

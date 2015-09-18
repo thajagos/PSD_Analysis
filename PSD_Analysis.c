@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 
+#include <jansson.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -331,6 +332,175 @@ struct psd_datarange_t psd_datarange_json_build_via_param_list(param_list_tm_t *
 	
 	if (err) { *err = 0; }
 	return range;
+}
+
+/***** New Data & Settings Processing Function Declarations *****/
+
+int define_json_param_types(param_list_tm_t *tm) {
+	
+	// Define the Acquisition Settings Type
+	param_list_tm_define_type(tm, "Acquisition Settings", "Post-Trigger Time", PARAM_VALUE_REAL, "Pre-Trigger Time", PARAM_VALUE_REAL, "Resolution", PARAM_VALUE_STRING, "Threshold", PARAM_VALUE_REAL, "Threshold Unit", PARAM_VALUE_STRING, "Timebase", PARAM_VALUE_INT, "Trigger\nTime Unit", PARAM_VALUE_STRING, "Trigger Direction", PARAM_VALUE_STRING, "Trigger Source", PARAM_VALUE_STRING, NULL);
+	
+	// Define the Block Data Settings Type
+	param_list_tm_define_type(tm, "Block Data Settings", "Time Unit", PARAM_VALUE_STRING, "Voltage Unit", PARAM_VALUE_STRING, NULL);
+	
+	// Define the Channel Info Type
+	param_list_tm_define_type(tm, "Channel Info", "Analog Offset", PARAM_VALUE_REAL, "Channel", PARAM_VALUE_STRING, "Coupling", PARAM_VALUE_STRING, "Offset Unit", PARAM_VALUE_STRING, "Range", PARAM_VALUE_STRING, NULL);
+	
+	// Define the Interpolation Settings Type
+	param_list_tm_define_type(tm, "Interpolation Settings", "Interpolate?", PARAM_VALUE_BOOL, "Interval", PARAM_VALUE_REAL, "Time Unit", PARAM_VALUE_STRING, "Window Size", PARAM_VALUE_INT, NULL);
+	
+	return 0;
+}
+
+/***** Data Bundle Object Declarations *****/
+
+struct psd_databundle_t {
+	double t0;
+	double dt;
+	double unit;
+	size_t size;
+	char **hexdata;
+	size_t ref_count;
+};
+
+static void psd_databundle_dtor(psd_databundle_t *bundle) {
+	
+	for (size_t i = 0; i < bundle->size; i++) {
+		free(bundle->hexdata[i]);
+	}
+	free(bundle->hexdata);
+	free(bundle);
+}
+
+psd_databundle_t *psd_databundle_create(FILE *stream) {
+	
+	// Check that stream is not NULL
+	if (stream == NULL) {
+		return NULL;
+	}
+	
+	// Decode the data from the file stream
+	json_t *json_bundle;
+	if ((json_bundle = json_loadf(stream, 0, NULL)) == NULL) {
+		return NULL;
+	}
+	
+	// Get the data array and check its size
+	json_t *data_array;
+	if ((data_array = json_object_get(json_bundle, "ADC Value Bundle")) == NULL || json_is_array(data_array) == 0) {
+		json_decref(json_bundle);
+		return NULL;
+	}
+	size_t array_size = json_array_size(data_array);
+	
+	// Find & check the remaining bundle parameters
+	json_t *t0_j, *dt_j, *unit_j;
+	if ((t0_j = json_object_get(json_bundle, "T0")) == NULL || json_is_number(t0_j) == 0) {
+		json_decref(json_bundle);
+		return NULL;
+	}
+	if ((dt_j = json_object_get(json_bundle, "dT")) == NULL || json_is_number(dt_j) == 0) {
+		json_decref(json_bundle);
+		return NULL;
+	}
+	if ((unit_j = json_object_get(json_bundle, "Time Unit")) == NULL || json_is_string(unit_j) == 0) {
+		json_decref(json_bundle);
+		return NULL;
+	}
+	
+	// Analyze the unit string
+	const char *unit_s = json_string_value(unit_j);
+	double unit;
+	if (strcmp(unit_s, "sec") == 0) {
+		unit = 1.0;
+	} else if (strcmp(unit_s, "ms") == 0) {
+		unit = 0.001;
+	} else if (strcmp(unit_s, "μs") == 0) {
+		unit = 0.000001;
+	} else if (strcmp(unit_s, "ns") == 0) {
+		unit = 0.000000001;
+	} else {
+		json_decref(json_bundle);
+		return NULL;
+	}
+	
+	// Allocate storage for the new data bundle object
+	psd_databundle_t *bundle = malloc(sizeof(psd_databundle_t));
+	
+	// Initialize the members
+	bundle->t0 = json_number_value(t0_j);
+	bundle->dt = json_number_value(dt_j);
+	bundle->unit = unit;
+	bundle->size = array_size;
+	bundle->ref_count = 1;
+	
+	// Allocate storage for the hexdata array
+	if ((bundle->hexdata = calloc(array_size, sizeof(char *))) == NULL) {
+		json_decref(json_bundle);
+		free(bundle);
+		return NULL;
+	}
+	
+	// Copy the value of each string entry to the hexdata array
+	for (size_t i = 0; i < array_size; i++) {
+		json_t *array_pos = json_array_get(data_array, i);
+		const char *pos_s = json_string_value(array_pos);
+		if (pos_s == NULL || asprintf(&bundle->hexdata[i], "%s", pos_s) == -1) {
+			json_decref(json_bundle);
+			psd_databundle_dtor(bundle);
+			return NULL;
+		}
+	}
+	
+	// Cleanup
+	json_decref(json_bundle);
+	
+	return bundle;
+}
+
+psd_databundle_t *psd_databundle_incref(psd_databundle_t *bundle) {
+	
+	// Check that bundle is not NULL
+	if (bundle == NULL) {
+		return NULL;
+	}
+	
+	// Increment the ref_count and return type
+	bundle->ref_count++;
+	return bundle;
+}
+
+void psd_databundle_decref(psd_databundle_t *bundle) {
+	
+	// Check that bundle is not NULL
+	if (bundle == NULL) {
+		return;
+	}
+	
+	// Decrement the ref_count and call the destructor if ref_count == 0
+	if (--bundle->ref_count == 0) {
+		psd_databundle_dtor(bundle);
+	}
+}
+
+int psd_databundle_print(const psd_databundle_t *bundle, FILE *stream) {
+	
+	// Check that bundle is not NULL
+	if (bundle == NULL) {
+		return -1;
+	}
+	
+	fprintf(stream, "t0: %.10e\n", bundle->t0);
+	fprintf(stream, "dt: %.10e\n", bundle->dt);
+	fprintf(stream, "unit: %.10e\n", bundle->unit);
+	fprintf(stream, "size: %zu\n", bundle->size);
+	for (size_t i = 0; i < bundle->size; i++) {
+		fprintf(stream, "  [%zu]: %p\n", i, bundle->hexdata[i]);
+	}
+	fprintf(stream, "ref_count: %zu\n", bundle->ref_count);
+	
+	return 0;
 }
 
 
