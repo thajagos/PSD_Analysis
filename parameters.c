@@ -744,7 +744,8 @@ static int param_list_print_values_recursive(const param_list_t *list, FILE *str
 				break;
 			}
 			
-			case PARAM_VALUE_POINTER: {
+			case PARAM_VALUE_POINTER:
+			case PARAM_VALUE_OBJECT: {
 				fprintf(stream, "%p\n", * (void **) current->data);
 				break;
 			}

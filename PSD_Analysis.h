@@ -3,6 +3,7 @@
 
 #include <stdarg.h>
 #include <stdbool.h>
+#include <stdint.h>
 
 #include "csv_file.h"
 #include "data_real.h"
@@ -36,7 +37,13 @@ struct psd_datarange_t psd_datarange_json_build_via_param_list(param_list_tm_t *
 
 int define_json_param_types(param_list_tm_t *tm);
 
-//point_list_t *extract_point_list_from_bundle(json_t *bundle, json_t *acq_settings, 
+double convert_voltage_unit_string_to_double(const char *unit_s);
+
+double convert_time_unit_string_to_double(const char *unit_s);
+
+double convert_range_string_to_double(const char *range_s);
+
+int convert_resolution_string_to_adc_max(const char *resolution_s, int16_t *adc_max);
 
 /***** Data Bundle Object Declarations *****/
 
@@ -48,9 +55,13 @@ psd_databundle_t *psd_databundle_incref(psd_databundle_t *bundle);
 
 void psd_databundle_decref(psd_databundle_t *bundle);
 
+size_t psd_databundle_size(psd_databundle_t *bundle);
 
+const char *psd_databundle_get_hexdata(psd_databundle_t *bundle, size_t index);
 
 int psd_databundle_print(const psd_databundle_t *bundle, FILE *stream);
+
+point_list_t *psd_databundle_convert_hexdata_to_point_list(psd_databundle_t *bundle, size_t index, const char *delim, double range, double analog_offset, int16_t adc_max, double t_unit, double v_unit);
 
 
 

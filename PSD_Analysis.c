@@ -353,6 +353,107 @@ int define_json_param_types(param_list_tm_t *tm) {
 	return 0;
 }
 
+double convert_voltage_unit_string_to_double(const char *unit_s) {
+	
+	// Check that unit_s is not NULL
+	if (unit_s == NULL) {
+		return NAN;
+	}
+	
+	double unit = NAN;
+	if (strcmp(unit_s, "V") == 0) {
+		unit = 1.0;
+	} else if (strcmp(unit_s, "mV") == 0) {
+		unit = 0.001;
+	}
+	
+	return unit;
+}
+
+double convert_time_unit_string_to_double(const char *unit_s) {
+	
+	// Check that unit_s is not NULL
+	if (unit_s == NULL) {
+		return NAN;
+	}
+	
+	double unit = NAN;
+	if (strcmp(unit_s, "sec") == 0) {
+		unit = 1.0;
+	} else if (strcmp(unit_s, "ms") == 0) {
+		unit = 0.001;
+	} else if (strcmp(unit_s, "μs") == 0) {
+		unit = 0.000001;
+	} else if (strcmp(unit_s, "ns") == 0) {
+		unit = 0.000000001;
+	}
+	
+	return unit;
+}
+
+double convert_range_string_to_double(const char *range_s) {
+	
+	// Check that range_s is not NULL
+	if (range_s == NULL) {
+		return NAN;
+	}
+	
+	// Analyze the range string
+	double range = NAN;
+	if (strcmp(range_s, "10 mV") == 0) {
+		range = 0.01;
+	} else if (strcmp(range_s, "20 mV") == 0) {
+		range = 0.02;
+	} else if (strcmp(range_s, "50 mV") == 0) {
+		range = 0.05;
+	} else if (strcmp(range_s, "100 mV") == 0) {
+		range = 0.1;
+	} else if (strcmp(range_s, "200 mV") == 0) {
+		range = 0.2;
+	} else if (strcmp(range_s, "500 mV") == 0) {
+		range = 0.5;
+	} else if (strcmp(range_s, "1 V") == 0) {
+		range = 1.0;
+	} else if (strcmp(range_s, "2 V") == 0) {
+		range = 2.0;
+	} else if (strcmp(range_s, "5 V") == 0) {
+		range = 5.0;
+	} else if (strcmp(range_s, "10 V") == 0) {
+		range = 10.0;
+	} else if (strcmp(range_s, "20 V") == 0) {
+		range = 20.0;
+	}
+	
+	return range;
+}
+
+int convert_resolution_string_to_adc_max(const char *resolution_s, int16_t *adc_max) {
+	
+	// Check that resolution string and adc_max are not NULL
+	if (resolution_s == NULL || adc_max == NULL) {
+		return -1;
+	}
+	
+	int16_t retval;
+	if (strcmp(resolution_s, "8-bit") == 0) {
+		retval = 32512;
+	} else if (strcmp(resolution_s, "12-bit") == 0) {
+		retval = 32767;
+	} else if (strcmp(resolution_s, "14-bit") == 0) {
+		retval = 32767;
+	} else if (strcmp(resolution_s, "15-bit (max. 2 ch.)") == 0) {
+		retval = 32767;
+	} else if (strcmp(resolution_s, "16-bit (max. 1 ch.)") == 0) {
+		retval = 32767;
+	} else {
+		return -1;
+	}
+	
+	*adc_max = retval;
+	
+	return 0;
+}
+
 /***** Data Bundle Object Declarations *****/
 
 struct psd_databundle_t {
@@ -360,16 +461,15 @@ struct psd_databundle_t {
 	double dt;
 	double unit;
 	size_t size;
-	char **hexdata;
+	const char **hexdata;
+	json_t *json_bundle;
 	size_t ref_count;
 };
 
 static void psd_databundle_dtor(psd_databundle_t *bundle) {
 	
-	for (size_t i = 0; i < bundle->size; i++) {
-		free(bundle->hexdata[i]);
-	}
 	free(bundle->hexdata);
+	json_decref(bundle->json_bundle);
 	free(bundle);
 }
 
@@ -410,17 +510,8 @@ psd_databundle_t *psd_databundle_create(FILE *stream) {
 	}
 	
 	// Analyze the unit string
-	const char *unit_s = json_string_value(unit_j);
-	double unit;
-	if (strcmp(unit_s, "sec") == 0) {
-		unit = 1.0;
-	} else if (strcmp(unit_s, "ms") == 0) {
-		unit = 0.001;
-	} else if (strcmp(unit_s, "μs") == 0) {
-		unit = 0.000001;
-	} else if (strcmp(unit_s, "ns") == 0) {
-		unit = 0.000000001;
-	} else {
+	double unit = convert_time_unit_string_to_double(json_string_value(unit_j));
+	if (unit == NAN) {
 		json_decref(json_bundle);
 		return NULL;
 	}
@@ -433,6 +524,7 @@ psd_databundle_t *psd_databundle_create(FILE *stream) {
 	bundle->dt = json_number_value(dt_j);
 	bundle->unit = unit;
 	bundle->size = array_size;
+	bundle->json_bundle = json_bundle;
 	bundle->ref_count = 1;
 	
 	// Allocate storage for the hexdata array
@@ -442,19 +534,16 @@ psd_databundle_t *psd_databundle_create(FILE *stream) {
 		return NULL;
 	}
 	
-	// Copy the value of each string entry to the hexdata array
+	// Find the pointer of each string entry and store it in the hexdata array
 	for (size_t i = 0; i < array_size; i++) {
 		json_t *array_pos = json_array_get(data_array, i);
-		const char *pos_s = json_string_value(array_pos);
-		if (pos_s == NULL || asprintf(&bundle->hexdata[i], "%s", pos_s) == -1) {
+		bundle->hexdata[i] = json_string_value(array_pos);
+		if (bundle->hexdata[i] == NULL) {
 			json_decref(json_bundle);
 			psd_databundle_dtor(bundle);
 			return NULL;
 		}
 	}
-	
-	// Cleanup
-	json_decref(json_bundle);
 	
 	return bundle;
 }
@@ -484,6 +573,25 @@ void psd_databundle_decref(psd_databundle_t *bundle) {
 	}
 }
 
+size_t psd_databundle_size(psd_databundle_t *bundle) {
+	return bundle->size;
+}
+
+const char *psd_databundle_get_hexdata(psd_databundle_t *bundle, size_t index) {
+	
+	// Check that bundle is not NULL
+	if (bundle == NULL) {
+		return NULL;
+	}
+	
+	// Check that index is not outside the bounds of the bundle's hexdata
+	if (index > (bundle->size - 1)) {
+		return NULL;
+	}
+	
+	return bundle->hexdata[index];
+}
+
 int psd_databundle_print(const psd_databundle_t *bundle, FILE *stream) {
 	
 	// Check that bundle is not NULL
@@ -498,9 +606,61 @@ int psd_databundle_print(const psd_databundle_t *bundle, FILE *stream) {
 	for (size_t i = 0; i < bundle->size; i++) {
 		fprintf(stream, "  [%zu]: %p\n", i, bundle->hexdata[i]);
 	}
+	fprintf(stream, "json_bundle: %p\n", bundle->json_bundle);
 	fprintf(stream, "ref_count: %zu\n", bundle->ref_count);
 	
 	return 0;
+}
+
+point_list_t *psd_databundle_convert_hexdata_to_point_list(psd_databundle_t *bundle, size_t index, const char *delim, double range, double analog_offset, int16_t adc_max, double t_unit, double v_unit) {
+	
+	// Check that bundle is not NULL
+	if (bundle == NULL) {
+		return NULL;
+	}
+	
+	// Check that index is not outside the bounds of the bundle's hexdata and that a NULL pointer is not stored there
+	if (index > (bundle->size - 1) || bundle->hexdata[index] == NULL) {
+		return NULL;
+	}
+	
+	// Create a new point list object
+	point_list_t *list = point_list_create();
+	if (list == NULL) {
+		return NULL;
+	}
+	
+	// Create a copy of the hexdata for strtok to parse
+	char *hexdata;
+	if (asprintf(&hexdata, "%s", bundle->hexdata[index]) == -1) {
+		point_list_decref(list);
+		return NULL;
+	}
+	
+	// Parse the hexdata string to convert hex values to doubles and calculate the corresponding point values
+	char *token = strtok(hexdata, delim);
+	double x_value = (bundle->t0 * bundle->unit) / t_unit;
+	do {
+		// Calculate the y-value from the hexdata
+		int16_t raw_adc = strtol(token, NULL, 16);
+		double y_value = (range * ((double) raw_adc / adc_max) - analog_offset) / v_unit;
+		
+		// Create a new point and insert it into list
+		point_t *newpoint = point_create(x_value, y_value);
+		if (newpoint == NULL || point_list_ins_next(list, point_list_last(list), newpoint) == -1)  {
+			point_list_decref(list);
+			return NULL;
+		}
+		
+		// Calculat the next x-value
+		x_value += (bundle->dt * bundle->unit) / t_unit;
+		
+	} while ((token = strtok(NULL, delim)) != NULL);
+	
+	// Cleanup
+	free(hexdata);
+	
+	return list;
 }
 
 

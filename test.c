@@ -5,6 +5,7 @@
 
 #include "filemanager.h"
 #include "parameters.h"
+#include "plot.h"
 
 #include "PSD_Analysis.h"
 
@@ -64,9 +65,32 @@ int main(int argc, char **argv) {
 		printf("Error creating bundle!\n");
 	}
 	psd_databundle_print(bundle, stdout);
+	
+	const char *hexdata = psd_databundle_get_hexdata(bundle, 0);
+	if (hexdata != NULL) {
+		printf("%s\n", hexdata);
+	} else {
+		printf("Error retrivening hexdata from bundle!\n");
+	}
+	
+	// Create a point list from the first entry in the data bundle
+	param_list_t *channel_info = param_list_get_list(settings, "Channel Info");
+	double range = convert_range_string_to_double(param_list_get_string(channel_info, "Range"));
+	double analog_offset = param_list_get_real(channel_info, "Analog Offset") * convert_voltage_unit_string_to_double(param_list_get_string(channel_info, "Offset Unit"));
+	int16_t adc_max;
+	convert_resolution_string_to_adc_max(param_list_get_string(param_list_get_list(settings, "Acquisition Settings"), "Resolution"), &adc_max);
+	point_list_t *pulse = psd_databundle_convert_hexdata_to_point_list(bundle, 0, " ", range, analog_offset, adc_max, 1e-9, 1e-3);
+	printf("Size of new point list is: %zu\n", point_list_size(pulse));
+	
 	psd_databundle_decref(bundle);
 	
 	
+	point_list_plot_t *plot = point_list_plot_create(pulse);
+	point_list_plot_refresh(plot);
+	point_list_plot_decref(plot);
+	
+	
+	point_list_decref(pulse);
 	
 	// Cleanup
 	fm_manager_decref(filemanager);
